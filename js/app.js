@@ -1010,7 +1010,7 @@ addEventListener('resize', () => { if (store) renderWeightChart(); });
 const NOTE_TAGS = {
   ziek: {
     label: 'Ziek',
-    re: /\b(ziek(je|e|er)?|koorts\w*|verkoud\w*|snot\w*|hoest\w*|overgeven|overgegeven|braken|braakt?e?|diarree|griep\w*|buikgriep|\w*ontsteking\w*|rs-?virus|rsv|verhoging|benauwd\w*|zetpil\w*|paracetamol|antibiotica|eczeem|spruw)\b/g,
+    re: /\b(ziek(je|jes|e|er)?|niet (zo )?lekker|niet fit|hangerig|grieperig|slap(jes)?|lusteloos|koorts\w*|verkoud\w*|snot\w*|hoest\w*|overgeven|overgegeven|braken|braakt?e?|diarree|griep\w*|buikgriep|\w*ontsteking\w*|rs-?virus|rsv|verhoging|benauwd\w*|zetpil\w*|paracetamol|antibiotica|eczeem|spruw)\b/g,
   },
   zorg: {
     label: 'Zorg',
@@ -1030,7 +1030,8 @@ export function suggestNoteTags(text) {
   const found = [];
   for (const [tag, { re }] of Object.entries(NOTE_TAGS)) {
     for (const m of t.matchAll(re)) {
-      const before = t.slice(Math.max(0, m.index - 24), m.index);
+      // Only look back within the same sentence (or clause), at most one word before the match.
+      const before = t.slice(Math.max(0, m.index - 24), m.index).split(/[.!?;,:\n]/).pop();
       if (/\b(geen|niet|zonder)\s+(\S+\s+)?$/.test(before)) continue;
       found.push(tag);
       break;
