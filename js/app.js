@@ -49,6 +49,7 @@ const VIT_REMIND_HOUR = 18; // from this hour on, remind if one isn't ticked off
 let store;
 let entries = [];
 let weights = [];     // every weighing, newest first (loaded separately: they are rare but needed in full)
+let notes = [];       // every daily note, newest first (loaded separately, like weights)
 let undoTimer;
 let cloud;            // js/cloud.js, loaded in shared mode only
 let me = null;        // shared mode: { user, space: { id, name, myName, role }, spaces: [...] }
@@ -93,6 +94,7 @@ function intervalHours() {
 
 const isVitamin = e => e.type === 'vitamin';
 const isWeight = e => e.type === 'weight';
+const isNote = e => e.type === 'note';
 const isSession = e => e.type === 'feed' && e.kind === 'session';
 const isRunning = e => isSession(e) && !e.ended_at;
 
@@ -376,7 +378,8 @@ function renderDay() {
   const from = startOfDay(dayOffset);
   const to = startOfDay(dayOffset + 1);
   const inDay = e => { const t = new Date(e.occurred_at); return t >= from && t < to; };
-  const list = entries.filter(e => inDay(e) && !isVitamin(e));
+  const list = entries.filter(e => inDay(e) && !isVitamin(e) && !isNote(e));
+  renderNotes();
   $('#day-title').textContent = dayLabel(from);
   $('#day-next').disabled = dayOffset >= 0;
 
@@ -480,7 +483,7 @@ function toast(text, onUndo) {
 // ---------- data ----------
 async function refresh() {
   try {
-    [entries, weights] = await Promise.all([store.list(), store.listWeights()]);
+    [entries, weights, notes] = await Promise.all([store.list(), store.listWeights(), store.listNotes()]);
     if (isShared) {
       banner('');
       // Someone new joined and logged something: fetch the caregiver list again.
@@ -497,12 +500,14 @@ async function refresh() {
 const sortEntries = () => {
   entries.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
   weights.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+  notes.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
 };
 
 async function addEntry(entry) {
   const row = await store.add({ created_by: myName(), ...entry });
   entries = [row, ...entries.filter(e => e.id !== row.id)];
   if (isWeight(row)) weights = [row, ...weights.filter(e => e.id !== row.id)];
+  if (isNote(row)) notes = [row, ...notes.filter(e => e.id !== row.id)];
   sortEntries();
   render();
   return row;
@@ -512,6 +517,7 @@ async function patchEntry(id, patch) {
   await store.update(id, patch);
   entries = entries.map(e => (e.id === id ? { ...e, ...patch } : e));
   weights = weights.map(e => (e.id === id ? { ...e, ...patch } : e));
+  notes = notes.map(e => (e.id === id ? { ...e, ...patch } : e));
   sortEntries();
   render();
 }
@@ -520,6 +526,7 @@ async function removeEntry(entry, label = 'Verwijderd') {
   await store.remove(entry.id);
   entries = entries.filter(e => e.id !== entry.id);
   weights = weights.filter(e => e.id !== entry.id);
+  notes = notes.filter(e => e.id !== entry.id);
   render();
   toast(label, async () => {
     const { id, created_at, space_id, ...rest } = entry;
@@ -995,6 +1002,177 @@ $('#weight-dialog').addEventListener('close', async () => {
   }
 });
 addEventListener('resize', () => { if (store) renderWeightChart(); });
+
+// ---------- daily note ----------
+// One free-text note per day (type 'note', kind 'day', at 12:00 of that day) with a few tags.
+// Three tags (Ziek, Zorg, Mijlpaal), suggested from the text with simple Dutch keyword rules, all on the phone itself.
+// Text is lowercased and stripped of accents (geënt -> geent) before matching.
+const NOTE_TAGS = {
+  ziek: {
+    label: 'Ziek',
+    re: /\b(ziek(je|e|er)?|koorts\w*|verkoud\w*|snot\w*|hoest\w*|overgeven|overgegeven|braken|braakt?e?|diarree|griep\w*|buikgriep|\w*ontsteking\w*|rs-?virus|rsv|verhoging|benauwd\w*|zetpil\w*|paracetamol|antibiotica|eczeem|spruw)\b/g,
+  },
+  zorg: {
+    label: 'Zorg',
+    // Check-ups, jabs, tests and visits: consultatiebureau, prik, gehoortest, lactatiekundige, huisarts...
+    re: /\b(prik(je|ken|t|ske)?|vaccin\w*|inent\w*|ingeent\w*|geent|rijksvaccinatie\w*|bmr|dktp\w*|gehoor\w*|oorscreening|hielprik\w*|\w*test(je|en)?|getest|screening\w*|onderzoek\w*|onderzocht|\w*echo|bloedprik\w*|bloed ?afgenomen|gemeten|consultatiebureau|cb|jgz|lactatie\w*|huisarts\w*|kinderarts\w*|arts|dokter\w*|verloskundige\w*|kraamzorg|kraamverzorg\w*|ziekenhuis\w*|spoedeisende|seh|osteopa\w*|fysio\w*|afspraak|controle|consult|wijkverpleeg\w*|apotheek)\b/g,
+  },
+  mijlpaal: {
+    label: 'Mijlpaal',
+    re: /\b(voor het eerst|eerste (keer|lach\w*|glimlach\w*|woord\w*|tand\w*|stap\w*|hapje\w*|badje)|(ge)?lach\w*|glimlach\w*|woordje|omgerold|omrol\w*|rolde|kruip\w*|kroop|tandje|doorgeslapen|doorslapen|brabbel\w*|kirr?\w*|gekird|zelf (zitten|staan|lopen|gezeten)|stapjes|rechtop gezeten|hoofdje opgetild|grijpt|pakte)\b/g,
+  },
+};
+const noteTagLabel = t => NOTE_TAGS[t]?.label;
+
+// Tags whose keywords occur in the text, skipping negations like "geen koorts" or "niet meer ziek".
+export function suggestNoteTags(text) {
+  const t = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const found = [];
+  for (const [tag, { re }] of Object.entries(NOTE_TAGS)) {
+    for (const m of t.matchAll(re)) {
+      const before = t.slice(Math.max(0, m.index - 24), m.index);
+      if (/\b(geen|niet|zonder)\s+(\S+\s+)?$/.test(before)) continue;
+      found.push(tag);
+      break;
+    }
+  }
+  return found;
+}
+
+let noteShowAll = false;
+let noteEditing = null; // { entry, offset, chosen: Set, dismissed: Set }
+
+const noteDayOf = e => Math.round((startOfDayOf(e.occurred_at) - startOfDay()) / DAY);
+const notesOn = offset => {
+  const from = startOfDay(offset), to = startOfDay(offset + 1);
+  return notes.filter(e => { const t = new Date(e.occurred_at); return t >= from && t < to; });
+};
+const tagPills = tags => (tags || []).filter(noteTagLabel)
+  .map(t => `<span class="tag-pill">${escapeHtml(noteTagLabel(t))}</span>`).join('');
+
+function renderNotes() {
+  const day = notesOn(dayOffset);
+  const note = day[0];
+  $('#note-heading').textContent = dayOffset === 0 ? 'Notitie van vandaag'
+    : dayOffset === -1 ? 'Notitie van gisteren' : `Notitie van ${dayFmt.format(startOfDay(dayOffset))}`;
+  const card = $('#note-card');
+  card.classList.toggle('empty', !note);
+  const html = note
+    ? `${tagPills(note.tags) ? `<span class="tag-row">${tagPills(note.tags)}</span>` : ''}
+       ${note.note ? `<span class="note-text">${escapeHtml(note.note)}</span>` : ''}
+       <span class="note-foot">${escapeHtml([nameFor(note) ? `door ${nameFor(note)}` : '', day.length > 1 ? `+${day.length - 1} andere notitie` : ''].filter(Boolean).join(' · '))}<span class="note-edit">${icon('pencil')}Aanpassen</span></span>`
+    : `<span class="note-empty">${icon('sticky-note')}<span><b>Notitie toevoegen</b>
+       <small>Bijvoorbeeld een bezoek aan het consultatiebureau, een prik, of iets wat ze voor het eerst deed.</small></span></span>`;
+  if (card.dataset.html !== html) { card.dataset.html = html; card.innerHTML = html; }
+
+  // Earlier notes (other days), newest first: handy to look back on milestones and visits.
+  const others = notes.filter(e => noteDayOf(e) !== dayOffset);
+  const shown = noteShowAll ? others : others.slice(0, 3);
+  $('#note-list').innerHTML = shown.map(e => `<li><button type="button" class="note-row" data-id="${escapeHtml(e.id)}">
+      <span class="when">${escapeHtml(shortDate.format(new Date(e.occurred_at)))}</span>
+      <span class="what">${tagPills(e.tags) ? `<span class="tag-row">${tagPills(e.tags)}</span>` : ''}${e.note ? `<small>${escapeHtml(e.note)}</small>` : ''}</span>
+    </button></li>`).join('');
+  $('#note-list-title').textContent = dayOffset === 0 ? 'Eerdere notities' : 'Andere notities';
+  $('#note-list').hidden = $('#note-list-title').hidden = !others.length;
+  $('#note-more').hidden = others.length <= 3;
+  $('#note-more').textContent = noteShowAll ? 'Minder tonen' : `Alle ${others.length} notities tonen`;
+}
+
+// The tags that count right now: recognised in the text, minus the ones tapped away, plus the ones tapped on.
+function noteTagsNow() {
+  if (!noteEditing) return [];
+  const auto = suggestNoteTags($('#note-text').value);
+  return Object.keys(NOTE_TAGS).filter(t =>
+    noteEditing.chosen.has(t) || (auto.includes(t) && !noteEditing.dismissed.has(t)));
+}
+
+function renderNoteTags() {
+  const auto = suggestNoteTags($('#note-text').value);
+  const on = noteTagsNow();
+  const html = Object.entries(NOTE_TAGS).map(([t, { label }]) => {
+    const pressed = on.includes(t);
+    const guessed = pressed && auto.includes(t) && !noteEditing.chosen.has(t);
+    return `<button type="button" class="chip${guessed ? ' guessed' : ''}" data-tag="${t}" aria-pressed="${pressed}">${guessed ? icon('sparkles') : ''}${label}</button>`;
+  }).join('');
+  const el = $('#note-tags');
+  if (el.innerHTML !== html) el.innerHTML = html;
+  const anyGuessed = on.some(t => auto.includes(t) && !noteEditing.chosen.has(t));
+  $('#note-hint').innerHTML = anyGuessed
+    ? `${icon('sparkles')}<span>Herkend in je tekst. Klopt een tag niet? Tik erop om hem weg te halen.</span>`
+    : '<span>Tags worden vanzelf voorgesteld als je typt. Je kunt ze ook zelf aantikken.</span>';
+}
+
+function openNote(offset, id) {
+  const entry = id ? notes.find(e => e.id === id) : notesOn(offset)[0];
+  if (entry) offset = noteDayOf(entry);
+  const saved = entry?.tags || [];
+  const auto = suggestNoteTags(entry?.note);
+  // Tags that were recognised but removed before stay removed.
+  noteEditing = { entry, offset, chosen: new Set(saved), dismissed: new Set(auto.filter(t => !saved.includes(t))) };
+  $('#note-title').textContent = offset === 0 ? 'Notitie van vandaag'
+    : offset === -1 ? 'Notitie van gisteren' : `Notitie van ${dayFmt.format(startOfDay(offset))}`;
+  $('#note-text').value = entry?.note ?? '';
+  $('#note-delete').hidden = !entry;
+  renderNoteTags();
+  showSheet($('#note-dialog'));
+}
+
+$('#note-tags').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-tag]');
+  if (!btn || !noteEditing) return;
+  const t = btn.dataset.tag;
+  if (noteTagsNow().includes(t)) {
+    noteEditing.chosen.delete(t);
+    noteEditing.dismissed.add(t);
+  } else {
+    noteEditing.chosen.add(t);
+    noteEditing.dismissed.delete(t);
+  }
+  renderNoteTags();
+});
+$('#note-text').addEventListener('input', () => { if (noteEditing) renderNoteTags(); });
+
+$('#note-dialog').addEventListener('close', async () => {
+  const dialog = $('#note-dialog');
+  const action = dialog.returnValue;
+  const ctx = noteEditing;
+  const text = $('#note-text').value.trim() || null;
+  const tags = noteTagsNow();
+  noteEditing = null;
+  dialog.returnValue = '';
+  if (!ctx || !action || action === 'cancel') return;
+  try {
+    if (action === 'delete' || (action === 'save' && !text && !tags.length)) {
+      if (ctx.entry) await removeEntry(ctx.entry, 'Notitie verwijderd');
+      return;
+    }
+    if (ctx.entry) {
+      await patchEntry(ctx.entry.id, { note: text, tags });
+      toast('Notitie opgeslagen');
+    } else {
+      const at = startOfDay(ctx.offset); at.setHours(12);
+      const row = await addEntry({ type: 'note', kind: 'day', note: text, tags, occurred_at: at.toISOString() });
+      toast('Notitie opgeslagen', async () => {
+        await store.remove(row.id);
+        entries = entries.filter(e => e.id !== row.id);
+        notes = notes.filter(e => e.id !== row.id);
+        render();
+      });
+    }
+  } catch (err) {
+    console.error(err);
+    toast(/check constraint|violates|schema cache/i.test(err.message)
+      ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor notities (migratie 006).'
+      : `Niet opgeslagen: ${err.message}`);
+  }
+});
+
+$('#note-card').addEventListener('click', () => openNote(dayOffset));
+$('#note-list').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-id]');
+  if (btn) openNote(null, btn.dataset.id);
+});
+$('#note-more').addEventListener('click', () => { noteShowAll = !noteShowAll; renderNotes(); });
 
 // ---------- settings sheet ----------
 function openSettings(firstRun = false) {

@@ -41,7 +41,7 @@ body {
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 
@@ -149,7 +149,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .sheet h3 { margin: 0 0 4px; font-size: 1rem; }
 .field { display: grid; gap: 6px; font-weight: 600; font-size: .9rem; }
 .field small { font-weight: 400; color: var(--muted); }
-.field input, .copy-row input {
+.field input, .field textarea, .copy-row input {
   width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
   background: var(--bg); font-size: 1rem; min-width: 0;
 }
@@ -394,6 +394,40 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; ma
 #weight-more { margin-top: 2px; }
 #weight-preview.error { color: var(--danger); }
 .entry.weight .dot { background: var(--weight-soft); color: var(--weight); }
+/* ---------- daily note (between the day overview and weight) ---------- */
+.field textarea { font: inherit; font-weight: 400; font-size: 1rem; line-height: 1.45; color: var(--text); resize: vertical; min-height: 7.5em; }
+.note-card {
+  display: grid; gap: 8px; width: 100%; text-align: left; font: inherit; color: var(--text);
+  background: var(--surface); border-radius: var(--radius); padding: 14px 16px;
+  box-shadow: var(--shadow); border: 1px solid var(--border);
+}
+.note-card:active { transform: scale(.99); }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.note-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: .85rem; }
+.note-edit { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; margin-left: auto; }
+.note-edit .i { width: 15px; height: 15px; }
+.note-empty { display: flex; align-items: center; gap: 12px; }
+.note-empty > .i { width: 22px; height: 22px; padding: 7px; box-sizing: content-box; border-radius: 11px; background: var(--surface-2); color: var(--muted); flex: none; }
+.note-empty b { display: block; }
+.note-empty small { display: block; color: var(--muted); font-size: .85rem; line-height: 1.35; margin-top: 2px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-pill { background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: .8rem; font-weight: 600; }
+.sub-title { font-size: .85rem; font-weight: 600; color: var(--muted); margin: 16px 0 0; }
+.note-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.note-row {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 4px; text-align: left;
+  background: none; border: 0; border-bottom: 1px solid var(--border); font: inherit; color: var(--text);
+}
+.note-row .when { min-width: 4.4em; font-weight: 600; font-variant-numeric: tabular-nums; padding-top: 2px; }
+.note-row .what { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.note-row .what small { color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#note-more { margin-top: 2px; }
+.chip.guessed { display: inline-flex; align-items: center; gap: 6px; }
+.chip.guessed .i { width: 15px; height: 15px; }
+.note-hint { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; }
+.note-hint .i { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.notes { padding-bottom: 8px; }
+
 /* weight sits below the day overview, at the bottom of the page */
 .day { padding-bottom: 8px; }
 .day .timeline { padding-bottom: 0; }

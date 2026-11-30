@@ -1,12 +1,13 @@
 // Data access. Both backends share one interface:
 //   list() -> Promise<Entry[]> (newest first, the most recent LIMIT entries)
 //   listWeights() -> Promise<Entry[]> (every weighing, newest first; they are rare, so all of them)
+//   listNotes() -> Promise<Entry[]> (every daily note, newest first; one per day at most)
 //   add(entry) -> Promise<Entry>
 //   update(id, patch) -> Promise<void>
 //   remove(id) -> Promise<void>
 //   subscribe(onChange) -> unsubscribe()   onChange fires when another device/tab changed data
 //
-// Entry: { id, space_id, type: 'feed'|'diaper'|'vitamin'|'weight', kind, amount_ml, weight_g, note,
+// Entry: { id, space_id, type: 'feed'|'diaper'|'vitamin'|'weight'|'note', kind, amount_ml, weight_g, note,
 //          created_by (name), created_by_user (account id, shared mode), occurred_at, created_at }
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { safeGet, safeSet } from './space.js';
@@ -30,16 +31,18 @@ function openLocalStore(spaceId) {
   const read = () => {
     try { return JSON.parse(safeGet(key) || '[]'); } catch { return []; }
   };
-  // Keep the newest 2000 entries, plus every weighing (those matter for the long-term trend).
+  // Keep the newest 2000 entries, plus every weighing and daily note (those matter long-term).
+  const keep = e => e.type === 'weight' || e.type === 'note';
   const write = list => {
     const sorted = sortNewestFirst(list);
     const recent = new Set(sorted.slice(0, 2000));
-    safeSet(key, JSON.stringify(sorted.filter(e => recent.has(e) || e.type === 'weight')));
+    safeSet(key, JSON.stringify(sorted.filter(e => recent.has(e) || keep(e))));
   };
 
   return {
     async list() { return sortNewestFirst(read()).slice(0, LIMIT); },
     async listWeights() { return sortNewestFirst(read().filter(e => e.type === 'weight')); },
+    async listNotes() { return sortNewestFirst(read().filter(e => e.type === 'note')); },
     async add(entry) {
       const row = {
         id: crypto.randomUUID(),
@@ -99,6 +102,13 @@ async function openSupabaseStore(spaceId, { userId } = {}) {
         .eq('type', 'weight')
         .order('occurred_at', { ascending: false })
         .limit(1000));
+    },
+    async listNotes() {
+      return check(await db.from('entries').select('*')
+        .eq('space_id', spaceId)
+        .eq('type', 'note')
+        .order('occurred_at', { ascending: false })
+        .limit(2000));
     },
     async add(entry) {
       // The database stamps new rows with the signed-in account. When Undo restores

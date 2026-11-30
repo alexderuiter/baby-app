@@ -35,6 +35,9 @@
     <symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+    <symbol id="i-sticky-note" viewBox="0 0 24 24"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></symbol>
   </svg>
   <header class="topbar">
     <div class="title">
@@ -196,6 +199,14 @@
       <p id="timeline-empty" class="empty">Nog niets gelogd op deze dag.</p>
     </section>
 
+    <section class="notes" aria-label="Notitie">
+      <h2 class="section-title" id="note-heading">Notitie van vandaag</h2>
+      <button type="button" class="note-card" id="note-card"></button>
+      <h3 class="sub-title" id="note-list-title" hidden>Eerdere notities</h3>
+      <ol class="note-list" id="note-list" hidden></ol>
+      <button type="button" class="link-btn subtle" id="note-more" hidden></button>
+    </section>
+
     <section class="weight" aria-label="Gewicht">
       <h2 class="section-title">Gewicht</h2>
       <article class="weight-card" id="weight-card">
@@ -304,6 +315,27 @@
       </label>
       <div class="sheet-actions">
         <button value="delete" formnovalidate class="danger" id="weight-delete">Verwijderen</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Annuleren</button>
+        <button value="save" class="primary">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Daily note: free text plus a few tags (suggested from the text) -->
+  <dialog id="note-dialog" class="sheet">
+    <form method="dialog" id="note-form">
+      <h2 id="note-title" tabindex="-1" autofocus>Notitie</h2>
+      <label class="field">Wat gebeurde er?
+        <textarea id="note-text" rows="4" maxlength="1000" placeholder="bijv. Naar het consultatiebureau geweest en een prik gehad. Ze lachte voor het eerst!"></textarea>
+      </label>
+      <fieldset class="tags">
+        <legend>Tags</legend>
+        <div class="chips" id="note-tags"></div>
+        <p class="muted small note-hint" id="note-hint"></p>
+      </fieldset>
+      <div class="sheet-actions">
+        <button value="delete" formnovalidate class="danger" id="note-delete">Verwijderen</button>
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="secondary">Annuleren</button>
         <button value="save" class="primary">Opslaan</button>

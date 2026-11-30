@@ -48,7 +48,7 @@ create index if not exists invites_space_idx on public.invites (space_id);
 create table if not exists public.entries (
   id              uuid primary key default gen_random_uuid(),
   space_id        uuid not null references public.spaces (id) on delete cascade,
-  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'weight')),
+  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'weight', 'note')),
   kind            text not null check (
                     -- 'session' = a feeding session (left/right/bottle are older single entries)
                     (type = 'feed'   and kind in ('session', 'left', 'right', 'bottle')) or
@@ -56,10 +56,12 @@ create table if not exists public.entries (
                     -- daily vitamin drops, one entry per day given
                     (type = 'vitamin' and kind in ('k', 'd')) or
                     -- each time the baby was weighed, weight in weight_g
-                    (type = 'weight'  and kind = 'weight')
+                    (type = 'weight'  and kind = 'weight') or
+                    -- daily note (one per day, at 12:00), text in note, tags in tags
+                    (type = 'note'    and kind = 'day')
                   ),
   amount_ml       integer check (amount_ml is null or (amount_ml > 0 and amount_ml < 1000)),
-  note            text check (note is null or char_length(note) <= 500),
+  note            text check (note is null or char_length(note) <= 1000),
   -- Feeding sessions: runs from occurred_at to ended_at (null while still running).
   ended_at         timestamptz,
   left_sec         integer check (left_sec  is null or left_sec  between 0 and 36000),
