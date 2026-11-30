@@ -1005,24 +1005,17 @@ addEventListener('resize', () => { if (store) renderWeightChart(); });
 
 // ---------- daily note ----------
 // One free-text note per day (type 'note', kind 'day', at 12:00 of that day) with a few tags.
-// Tags are suggested from the text with simple Dutch keyword rules, all on the phone itself.
+// Three tags (Ziek, Zorg, Mijlpaal), suggested from the text with simple Dutch keyword rules, all on the phone itself.
 // Text is lowercased and stripped of accents (geënt -> geent) before matching.
 const NOTE_TAGS = {
   ziek: {
     label: 'Ziek',
     re: /\b(ziek(je|e|er)?|koorts\w*|verkoud\w*|snot\w*|hoest\w*|overgeven|overgegeven|braken|braakt?e?|diarree|griep\w*|buikgriep|\w*ontsteking\w*|rs-?virus|rsv|verhoging|benauwd\w*|zetpil\w*|paracetamol|antibiotica|eczeem|spruw)\b/g,
   },
-  vaccinatie: {
-    label: 'Vaccinatie',
-    re: /\b(prik(je|ken|t|ske)?|vaccin\w*|inent\w*|ingeent\w*|geent|rijksvaccinatie\w*|bmr|dktp\w*)\b/g,
-  },
-  onderzoek: {
-    label: 'Test / onderzoek',
-    re: /\b(gehoor\w*|oorscreening|hielprik\w*|\w*test(je|en)?|getest|screening\w*|onderzoek\w*|onderzocht|\w*echo|bloedprik\w*|bloed ?afgenomen|gemeten)\b/g,
-  },
-  afspraak: {
-    label: 'Afspraak / zorg',
-    re: /\b(consultatiebureau|cb|jgz|lactatie\w*|huisarts\w*|kinderarts\w*|arts|dokter\w*|verloskundige\w*|kraamzorg|kraamverzorg\w*|ziekenhuis\w*|spoedeisende|seh|osteopa\w*|fysio\w*|afspraak|controle|consult|wijkverpleeg\w*|apotheek)\b/g,
+  zorg: {
+    label: 'Zorg',
+    // Check-ups, jabs, tests and visits: consultatiebureau, prik, gehoortest, lactatiekundige, huisarts...
+    re: /\b(prik(je|ken|t|ske)?|vaccin\w*|inent\w*|ingeent\w*|geent|rijksvaccinatie\w*|bmr|dktp\w*|gehoor\w*|oorscreening|hielprik\w*|\w*test(je|en)?|getest|screening\w*|onderzoek\w*|onderzocht|\w*echo|bloedprik\w*|bloed ?afgenomen|gemeten|consultatiebureau|cb|jgz|lactatie\w*|huisarts\w*|kinderarts\w*|arts|dokter\w*|verloskundige\w*|kraamzorg|kraamverzorg\w*|ziekenhuis\w*|spoedeisende|seh|osteopa\w*|fysio\w*|afspraak|controle|consult|wijkverpleeg\w*|apotheek)\b/g,
   },
   mijlpaal: {
     label: 'Mijlpaal',
