@@ -532,14 +532,16 @@ function banner(text, isError = false) {
   el.classList.toggle('error', isError);
 }
 
-function toast(text, onUndo) {
+// sticky: stays until replaced (used while a save is still on its way).
+function toast(text, onUndo, sticky = false) {
   clearTimeout(undoTimer);
+  if (sticky) $('#toast').dataset.sticky = '1'; else delete $('#toast').dataset.sticky;
   $('#toast-text').textContent = text;
   const undo = $('#toast-undo');
   undo.hidden = !onUndo;
   undo.onclick = async () => { $('#toast').hidden = true; await onUndo?.(); };
   $('#toast').hidden = false;
-  undoTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
+  if (!sticky) undoTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
 }
 
 // ---------- data ----------
@@ -565,8 +567,24 @@ const sortEntries = () => {
   notes.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
 };
 
+// Saves go over the network. When one is slow, say so right away instead of looking like the tap did nothing.
+let pendingSaves = 0;
+async function saving(promise) {
+  pendingSaves++;
+  const slow = setTimeout(() => {
+    toast(navigator.onLine === false
+      ? 'Geen internet. Opslaan lukt zodra je weer verbinding hebt…'
+      : 'Opslaan… de verbinding is traag', null, true);
+  }, 800);
+  try { return await promise; } finally {
+    clearTimeout(slow);
+    // Clear the "Opslaan…" message; a success or error toast replaces it right after.
+    if (--pendingSaves === 0 && $('#toast').dataset.sticky) $('#toast').hidden = true;
+  }
+}
+
 async function addEntry(entry) {
-  const row = await store.add({ created_by: myName(), ...entry });
+  const row = await saving(store.add({ created_by: myName(), ...entry }));
   entries = [row, ...entries.filter(e => e.id !== row.id)];
   if (isWeight(row)) weights = [row, ...weights.filter(e => e.id !== row.id)];
   if (isNote(row)) notes = [row, ...notes.filter(e => e.id !== row.id)];
@@ -576,7 +594,7 @@ async function addEntry(entry) {
 }
 
 async function patchEntry(id, patch) {
-  await store.update(id, patch);
+  await saving(store.update(id, patch));
   entries = entries.map(e => (e.id === id ? { ...e, ...patch } : e));
   weights = weights.map(e => (e.id === id ? { ...e, ...patch } : e));
   notes = notes.map(e => (e.id === id ? { ...e, ...patch } : e));
@@ -607,8 +625,12 @@ function flash(btn) {
 }
 
 // ---------- diapers ----------
+// A diaper whose save is still on its way: extra taps on the same button don't log it twice.
+const diaperBusy = new Set();
 async function logDiaper(kind, btn) {
   flash(btn);
+  if (diaperBusy.has(kind)) return;
+  diaperBusy.add(kind);
   try {
     const row = await addEntry({ type: 'diaper', kind });
     toast(`Gelogd: ${describe(row)}`, async () => {
@@ -616,7 +638,7 @@ async function logDiaper(kind, btn) {
       entries = entries.filter(e => e.id !== row.id);
       render();
     });
-  } catch (err) { fail(err); }
+  } catch (err) { fail(err); } finally { diaperBusy.delete(kind); }
 }
 
 // ---------- feeding session ----------
