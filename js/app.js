@@ -45,6 +45,8 @@ function milkButtons(selected) {
 
 // Daily vitamin drops: one entry (type 'vitamin', kind 'k' | 'd') per day that it was given.
 const VITAMINS = { k: 'Vitamine K', d: 'Vitamine D' };
+// Washing: one entry (type 'bath', kind 'bath' | 'shower') per day the baby was washed that way.
+const WASH = { bath: 'Bad', shower: 'Douche' };
 const VIT_REMIND_HOUR = 18; // from this hour on, remind if one isn't ticked off yet today
 
 let store;
@@ -94,6 +96,7 @@ function intervalHours() {
 }
 
 const isVitamin = e => e.type === 'vitamin';
+const isBath = e => e.type === 'bath';
 const isWeight = e => e.type === 'weight';
 const isNote = e => e.type === 'note';
 const isSession = e => e.type === 'feed' && e.kind === 'session';
@@ -225,6 +228,7 @@ function render() {
   renderSamen();
   renderActive();
   renderVitamins();
+  renderWash();
   renderWeight();
   renderDay();
 }
@@ -295,7 +299,7 @@ function renderToday() {
 }
 
 const initial = name => escapeHtml((name || '?').trim().charAt(0).toUpperCase() || '?');
-const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', weight: 'weging', note: 'notitie' };
+const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', note: 'notitie' };
 const AVATAR_TONES = ['ink', 'teal', 'coral', 'indigo', 'amber'];
 
 // Samen tab: the baby, the caregivers and a few settings at a glance.
@@ -337,12 +341,13 @@ function showTab(name) {
 }
 
 // ---------- vitamins ----------
-// All vitamin entries of one kind on the day starting at `from`.
-function vitaminsOn(kind, offset) {
+// All entries of one type and kind on a day (offset 0 = today, -1 = yesterday, ...).
+function dailyOn(type, kind, offset) {
   const from = startOfDay(offset), to = startOfDay(offset + 1);
-  return entries.filter(e => isVitamin(e) && e.kind === kind &&
+  return entries.filter(e => e.type === type && e.kind === kind &&
     new Date(e.occurred_at) >= from && new Date(e.occurred_at) < to);
 }
+const vitaminsOn = (kind, offset) => dailyOn('vitamin', kind, offset);
 
 function vitaminButtons(offset) {
   return Object.entries(VITAMINS).map(([kind, label]) => {
@@ -377,25 +382,30 @@ function renderVitaminBanner() {
   if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
 }
 
-// Tick off (or undo) a vitamin for a day. Past days are stored at noon of that day.
-async function toggleVitamin(kind, offset, btn) {
+// Tick off (or undo) a daily item (vitamin, bath) for a day. Past days are stored at noon of that day.
+const DAILY = {
+  vitamin: { labels: VITAMINS, on: 'afgevinkt', off: 'weggehaald', db: 'vitamines' },
+  bath: { labels: WASH, on: 'gelogd', off: 'weggehaald', db: 'wassen' },
+};
+async function toggleDaily(type, kind, offset, btn) {
   flash(btn);
-  const given = vitaminsOn(kind, offset);
-  const label = VITAMINS[kind];
+  const given = dailyOn(type, kind, offset);
+  const { labels, on, off, db } = DAILY[type];
+  const label = labels[kind];
   try {
     if (given.length) {
       for (const e of given) await store.remove(e.id);
       entries = entries.filter(e => !given.includes(e));
       render();
-      toast(`${label} weggehaald`, async () => {
+      toast(`${label} ${off}`, async () => {
         for (const e of given) { const { id, created_at, space_id, ...rest } = e; await store.add(rest); }
         await refresh();
       });
     } else {
       let at = new Date();
       if (offset !== 0) { at = startOfDay(offset); at.setHours(12); }
-      const row = await addEntry({ type: 'vitamin', kind, occurred_at: at.toISOString() });
-      toast(`${label} afgevinkt`, async () => {
+      const row = await addEntry({ type, kind, occurred_at: at.toISOString() });
+      toast(`${label} ${on}`, async () => {
         await store.remove(row.id);
         entries = entries.filter(e => e.id !== row.id);
         render();
@@ -404,9 +414,28 @@ async function toggleVitamin(kind, offset, btn) {
   } catch (err) {
     console.error(err);
     toast(/check constraint|violates/i.test(err.message)
-      ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor vitamines.'
+      ? `Niet opgeslagen: de database moet nog bijgewerkt worden voor ${db}.`
       : `Niet opgeslagen: ${err.message}`);
   }
+}
+
+// ---------- washing (bath or shower) ----------
+function washButtons(offset) {
+  return Object.entries(WASH).map(([kind, label]) => {
+    const done = dailyOn('bath', kind, offset).at(-1);
+    const sub = done
+      ? [offset === 0 ? fmtTime(done.occurred_at) : 'Gedaan', nameFor(done)].filter(Boolean).join(' · ')
+      : 'Nog niet';
+    return `<button type="button" class="vit-btn wash-btn" data-type="bath" data-kind="${kind}" data-offset="${offset}" aria-pressed="${Boolean(done)}">
+      ${icon(kind === 'bath' ? 'bath' : 'shower-head')}<span><b>${label}</b><small>${escapeHtml(sub)}</small></span>
+    </button>`;
+  }).join('');
+}
+
+function renderWash() {
+  const el = $('#wash-today');
+  const html = washButtons(0);
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
 }
 
 function renderActive() {
@@ -440,7 +469,7 @@ function renderDay() {
   const from = startOfDay(dayOffset);
   const to = startOfDay(dayOffset + 1);
   const inDay = e => { const t = new Date(e.occurred_at); return t >= from && t < to; };
-  const list = entries.filter(e => inDay(e) && !isVitamin(e) && !isNote(e));
+  const list = entries.filter(e => inDay(e) && !isVitamin(e) && !isBath(e) && !isNote(e));
   renderNotes();
   $('#day-title').textContent = dayLabel(from);
   $('#day-next').disabled = dayOffset >= 0;
@@ -448,6 +477,8 @@ function renderDay() {
   // Vitamins for earlier days (today's are with the buttons above), so they can be filled in afterwards.
   $('#vit-day-wrap').hidden = dayOffset === 0;
   if (dayOffset !== 0) $('#vit-day').innerHTML = vitaminButtons(dayOffset);
+  $('#wash-day-wrap').hidden = dayOffset === 0;
+  if (dayOffset !== 0) $('#wash-day').innerHTML = washButtons(dayOffset);
 
   // Stats
   const feeds = list.filter(e => e.type === 'feed');
@@ -1619,7 +1650,13 @@ $('#session-cancel').addEventListener('click', () => {
 for (const sel of ['#vit-today', '#vit-day', '#vit-banner']) {
   $(sel).addEventListener('click', ev => {
     const btn = ev.target.closest('[data-kind]');
-    if (btn) toggleVitamin(btn.dataset.kind, Number(btn.dataset.offset), btn);
+    if (btn) toggleDaily('vitamin', btn.dataset.kind, Number(btn.dataset.offset), btn);
+  });
+}
+for (const sel of ['#wash-today', '#wash-day']) {
+  $(sel).addEventListener('click', ev => {
+    const btn = ev.target.closest('[data-kind]');
+    if (btn) toggleDaily('bath', btn.dataset.kind, Number(btn.dataset.offset), btn);
   });
 }
 $('#settings-btn').addEventListener('click', () => openSettings());
