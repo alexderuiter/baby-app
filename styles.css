@@ -789,3 +789,9 @@ body { overflow-x: hidden; overflow-x: clip; }
 .day-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stat { min-width: 0; overflow-wrap: anywhere; }
 .panel, .day, .notes, .weight { min-width: 0; }
+/* The real cause of the zoomed-out Logboek: .day is a grid, and a grid column grows to fit
+   its widest unbreakable content (a long one-line note under an entry). Pin the column to
+   the screen width and let long words break. */
+.day, .weight, .notes { grid-template-columns: minmax(0, 1fr); }
+.panel > *, .timeline, .timeline li, .entry { min-width: 0; max-width: 100%; }
+.entry .what { overflow-wrap: anywhere; }
