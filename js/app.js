@@ -1,5 +1,6 @@
 import { openStore, isShared } from './store.js';
 import { localSpaceId, safeGet, safeSet, safeRemove } from './space.js';
+import { TimePicker, AmountStepper } from './pickers.js';
 
 const $ = sel => document.querySelector(sel);
 const NAME_KEY = 'babylog.name';
@@ -142,19 +143,13 @@ function dayLabel(date) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-// <input type="datetime-local"> wants local time without a zone.
-function toLocalInput(iso) {
-  const d = new Date(iso);
-  const pad = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-const fromLocalInput = value => new Date(value).toISOString();
-// Keep the exact original timestamp when the (minute-precision) field was not touched.
-const readTime = (input, original) =>
-  input.value === input.defaultValue && original ? original : fromLocalInput(input.value);
-function setTime(input, iso) {
-  input.value = input.defaultValue = iso ? toLocalInput(iso) : '';
-}
+// Time pickers and millilitre steppers in the sheets (js/pickers.js).
+const startPicker = new TimePicker($('#s-start'), { label: 'Begin' });
+const endPicker = new TimePicker($('#s-end'), { label: 'Einde', nullable: true });
+const editPicker = new TimePicker($('#edit-time'), { label: 'Tijd' });
+const weightPicker = new TimePicker($('#weight-time'), { label: 'Gewogen op', steps: [-60, -15, -5, 5] });
+const sheetMl = new AmountStepper($('#s-ml'));
+const activeMl = new AmountStepper($('#session-bottle'));
 
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -358,21 +353,13 @@ function renderActive() {
     }
     document.querySelector(`.timer[data-side="${side}"]`).classList.toggle('running', on);
   }
-  const chips = $('#session-bottle-chips');
-  const presets = bottlePresets();
-  const html = [0, ...presets].map(ml =>
-    `<button type="button" class="chip" data-ml="${ml}" aria-pressed="${(s.amount_ml || 0) === ml}">${ml ? `${ml} ml` : 'Geen'}</button>`).join('')
-    + `<button type="button" class="chip" data-ml="other">Anders…</button>`;
-  if (chips.innerHTML !== html) chips.innerHTML = html;
+  // Don't overwrite the stepper while someone is tapping it (the save waits a moment).
+  if (!bottleSave && document.activeElement !== activeMl.input) activeMl.set(s.amount_ml || 0);
   const seg = $('#session-milk');
   const milkHtml = milkButtons(milkOf(s) || lastMilk());
   if (seg.innerHTML !== milkHtml) seg.innerHTML = milkHtml;
 }
 
-function bottlePresets(extra) {
-  const last = Number(safeGet(BOTTLE_KEY)) || 90;
-  return [...new Set([30, 60, 90, 120, 150, last, extra].filter(Boolean))].sort((a, b) => a - b);
-}
 
 function renderDay() {
   const from = startOfDay(dayOffset);
@@ -591,18 +578,21 @@ async function toggleSide(side, btn) {
   try { await patchEntry(s.id, patch); } catch (err) { fail(err); }
 }
 
-async function setSessionBottle(value) {
-  const s = activeSession();
-  if (!s) return;
-  let ml = Number(value);
-  if (value === 'other') {
-    openSession(s.id, 'finish', '#s-ml');
-    return;
-  }
-  if (ml) safeSet(BOTTLE_KEY, String(ml));
-  const tags = withMilk(s.tags, ml ? milkOf(s) || lastMilk() : null);
-  try { await patchEntry(s.id, { amount_ml: ml || null, tags }); } catch (err) { fail(err); }
+// Bottle ml on the running session: saved shortly after the last tap, so +30 +15 is one save.
+let bottleSave = null;
+function setSessionBottle(ml) {
+  clearTimeout(bottleSave);
+  bottleSave = setTimeout(async () => {
+    bottleSave = null;
+    const s = activeSession();
+    if (!s || (s.amount_ml || 0) === ml) return;
+    if (ml) safeSet(BOTTLE_KEY, String(ml));
+    const tags = withMilk(s.tags, ml ? milkOf(s) || lastMilk() : null);
+    try { await patchEntry(s.id, { amount_ml: ml || null, tags }); } catch (err) { fail(err); }
+  }, 700);
 }
+activeMl.onChange = setSessionBottle;
+activeMl.input.addEventListener('blur', () => { if (!bottleSave) renderActive(); });
 
 async function setSessionMilk(milk) {
   const s = activeSession();
@@ -620,18 +610,14 @@ function renderTagChips(el, tags, selected) {
 }
 
 function syncSessionSheet() {
-  const start = $('#s-start').value && new Date($('#s-start').value);
-  const end = $('#s-end').value && new Date($('#s-end').value);
+  const start = startPicker.date;
+  const end = endPicker.date;
   const parts = [];
   if (start && end) {
     if (end < start) parts.push('Einde ligt voor het begin.');
     else parts.push(`Duur: ${duration(end - start).replace('zojuist', '0 min')}`);
-  } else if (sheet?.mode === 'edit' && !end) {
-    parts.push('Nog bezig. Vul een eindtijd in om af te ronden.');
   }
   $('#s-duration').textContent = parts.join(' ');
-  $('#s-ml-chips').querySelectorAll('.chip').forEach(c =>
-    c.setAttribute('aria-pressed', String(Number(c.dataset.ml) === Number($('#s-ml').value))));
 }
 
 const FINE_POINTER = matchMedia('(pointer: fine)').matches;
@@ -654,17 +640,16 @@ function openSession(id, mode, focus) {
 
   const startIso = s?.occurred_at ?? new Date(Date.now() - 20 * MIN).toISOString();
   const endIso = mode === 'finish' ? now : mode === 'new' ? now : s?.ended_at;
-  setTime($('#s-start'), startIso);
-  setTime($('#s-end'), endIso);
-  $('#s-end').required = mode !== 'edit' || Boolean(s?.ended_at);
+  // Only a running session may be saved without an end time.
+  endPicker.nullable = mode === 'edit' && !s?.ended_at;
+  startPicker.set(startIso);
+  endPicker.set(endIso);
   const l = s ? minutes(sideSeconds(s, 'left')) : '';
   const r = s ? minutes(sideSeconds(s, 'right')) : '';
   $('#s-left').value = $('#s-left').defaultValue = l || '';
   $('#s-right').value = $('#s-right').defaultValue = r || '';
-  $('#s-ml').value = s?.amount_ml || '';
+  sheetMl.set(s?.amount_ml || 0);
   $('#s-note').value = s?.note || '';
-  $('#s-ml-chips').innerHTML = bottlePresets(s?.amount_ml).map(ml =>
-    `<button type="button" class="chip" data-ml="${ml}">${ml} ml</button>`).join('');
   $('#s-milk').innerHTML = milkButtons(milkOf(s) || lastMilk());
   renderTagChips($('#s-tags-how'), TAGS_HOW, s?.tags || []);
   renderTagChips($('#s-tags-baby'), TAGS_BABY, s?.tags || []);
@@ -675,12 +660,14 @@ function openSession(id, mode, focus) {
 }
 
 $('#session-form').addEventListener('input', syncSessionSheet);
-$('#s-ml-chips').addEventListener('click', ev => {
-  const chip = ev.target.closest('.chip');
-  if (!chip) return;
-  $('#s-ml').value = $('#s-ml').value === chip.dataset.ml ? '' : chip.dataset.ml;
+endPicker.onChange = syncSessionSheet;
+// Entering a feed afterwards: the end moves along with the start until you set the end yourself.
+startPicker.onChange = () => {
+  if (sheet?.mode === 'new' && !endPicker.touched && startPicker.date) {
+    endPicker.set(new Date(Math.min(Date.now(), +startPicker.date + 20 * MIN)).toISOString());
+  }
   syncSessionSheet();
-});
+};
 $('#s-milk').addEventListener('click', ev => {
   const btn = ev.target.closest('[data-milk]');
   if (!btn) return;
@@ -714,14 +701,14 @@ $('#session-dialog').addEventListener('close', async () => {
       if (input.value === input.defaultValue && s) return Math.round(sideSeconds(s, side));
       return Math.max(0, Math.round(Number(input.value) || 0) * 60);
     };
-    const ml = Math.round(Number($('#s-ml').value)) || null;
+    const ml = sheetMl.value || null;
     if (ml) safeSet(BOTTLE_KEY, String(ml));
     const milk = $('#s-milk [aria-pressed="true"]')?.dataset.milk || null;
     if (ml && milk) safeSet(MILK_KEY, milk);
     const tags = withMilk([...document.querySelectorAll('#s-tags-how .chip, #s-tags-baby .chip')]
       .filter(c => c.getAttribute('aria-pressed') === 'true').map(c => c.dataset.tag), ml ? milk : null);
-    const occurred_at = readTime($('#s-start'), s?.occurred_at);
-    let ended_at = $('#s-end').value ? readTime($('#s-end'), s?.ended_at) : null;
+    const occurred_at = startPicker.read(s?.occurred_at);
+    let ended_at = endPicker.read(s?.ended_at);
     if (ended_at && ended_at < occurred_at) ended_at = occurred_at;
     const data = {
       occurred_at,
@@ -755,14 +742,23 @@ $('#session-dialog').addEventListener('close', async () => {
 
 // ---------- edit sheet (diapers, old single feeds) ----------
 let editing = null;
+function setEditKind(kind) {
+  $('#edit-kind').querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === kind)));
+}
+$('#edit-kind').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-kind]');
+  if (btn) setEditKind(btn.dataset.kind);
+});
 function openEntry(id) {
   const e = entries.find(x => x.id === id) || weights.find(x => x.id === id);
   if (!e) return;
   if (isSession(e)) { openSession(id, isRunning(e) ? 'edit' : 'edit'); return; }
   if (isWeight(e)) { openWeight(id); return; }
   editing = e;
-  $('#edit-title').textContent = describe(e);
-  setTime($('#edit-time'), e.occurred_at);
+  $('#edit-title').textContent = e.type === 'diaper' ? 'Luier aanpassen' : describe(e);
+  $('#edit-kind').hidden = e.type !== 'diaper';
+  setEditKind(e.kind);
+  editPicker.set(e.occurred_at);
   $('#edit-amount-field').hidden = e.kind !== 'bottle';
   $('#edit-amount').value = e.amount_ml ?? '';
   $('#edit-note').value = e.note ?? '';
@@ -780,12 +776,14 @@ $('#edit-dialog').addEventListener('close', async () => {
       await removeEntry(entry);
     } else if (action === 'save') {
       const patch = {
-        occurred_at: readTime($('#edit-time'), entry.occurred_at),
+        occurred_at: editPicker.read(entry.occurred_at),
         note: $('#edit-note').value.trim() || null,
       };
+      const kind = $('#edit-kind [aria-pressed="true"]')?.dataset.kind;
+      if (entry.type === 'diaper' && kind && kind !== entry.kind) patch.kind = kind;
       if (entry.kind === 'bottle') patch.amount_ml = Math.round(Number($('#edit-amount').value)) || null;
       await patchEntry(entry.id, patch);
-      toast('Opgeslagen');
+      toast(patch.kind ? `Opgeslagen: ${describe({ ...entry, ...patch })}` : 'Opgeslagen');
     }
   } catch (err) { fail(err); }
 });
@@ -955,8 +953,8 @@ function openWeight(id) {
   weightEditing = e;
   $('#weight-title').textContent = e ? 'Weging aanpassen' : 'Gewicht invoeren';
   $('#weight-input').value = e ? String(e.weight_g) : '';
-  setTime($('#weight-time'), e ? e.occurred_at : new Date().toISOString());
-  $('#weight-time').max = toLocalInput(new Date(Date.now() + 5 * MIN).toISOString());
+  weightPicker.max = new Date(Date.now() + 5 * MIN);
+  weightPicker.set(e ? e.occurred_at : new Date().toISOString());
   $('#weight-note').value = e?.note ?? '';
   $('#weight-delete').hidden = !e;
   previewWeight();
@@ -979,7 +977,7 @@ $('#weight-dialog').addEventListener('close', async () => {
     if (g == null) return;
     const fields = {
       weight_g: g,
-      occurred_at: readTime($('#weight-time'), entry?.occurred_at),
+      occurred_at: weightPicker.read(entry?.occurred_at),
       note: $('#weight-note').value.trim() || null,
     };
     if (entry) {
@@ -1505,10 +1503,6 @@ $('#start-feed').addEventListener('click', startSession);
 $('#add-past-feed').addEventListener('click', () => openSession(null, 'new'));
 document.querySelectorAll('.timer').forEach(btn => {
   btn.addEventListener('click', () => toggleSide(btn.dataset.side, btn));
-});
-$('#session-bottle-chips').addEventListener('click', ev => {
-  const chip = ev.target.closest('.chip');
-  if (chip) setSessionBottle(chip.dataset.ml);
 });
 $('#session-milk').addEventListener('click', ev => {
   const btn = ev.target.closest('[data-milk]');

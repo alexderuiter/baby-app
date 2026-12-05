@@ -156,7 +156,7 @@
         </div>
         <div class="bottle-row">
           <span class="row-label"><svg class="i" aria-hidden="true"><use href="#i-bottle"/></svg>Fles</span>
-          <div class="chips" id="session-bottle-chips"></div>
+          <div id="session-bottle"></div>
           <div class="seg" id="session-milk" role="group" aria-label="Soort melk"></div>
         </div>
         <div class="session-actions">
@@ -235,28 +235,24 @@
   <dialog id="session-dialog" class="sheet">
     <form method="dialog" id="session-form">
       <h2 id="session-title" tabindex="-1" autofocus>Voeding afronden</h2>
-      <div class="grid-2 times">
-        <label class="field">Begin
-          <input type="datetime-local" id="s-start" required>
-        </label>
-        <label class="field">Einde
-          <input type="datetime-local" id="s-end">
-        </label>
+      <div class="tp-pair">
+        <div id="s-start"></div>
+        <div id="s-end"></div>
       </div>
       <p class="muted small" id="s-duration"></p>
-      <div class="grid-3">
+      <div class="grid-2">
         <label class="field">Links (min)
           <input type="number" id="s-left" inputmode="numeric" min="0" max="600" placeholder="0">
         </label>
         <label class="field">Rechts (min)
           <input type="number" id="s-right" inputmode="numeric" min="0" max="600" placeholder="0">
         </label>
-        <label class="field">Fles (ml)
-          <input type="number" id="s-ml" inputmode="numeric" min="0" max="999" placeholder="0">
-        </label>
       </div>
-      <div class="chips" id="s-ml-chips"></div>
-      <div class="seg" id="s-milk" role="group" aria-label="Soort melk in de fles"></div>
+      <div class="field">
+        <span class="row-label"><svg class="i" aria-hidden="true"><use href="#i-bottle"/></svg>Fles</span>
+        <div id="s-ml"></div>
+        <div class="seg" id="s-milk" role="group" aria-label="Soort melk in de fles"></div>
+      </div>
       <fieldset class="tags">
         <legend>Hoe ging het?</legend>
         <div class="chips" id="s-tags-how"></div>
@@ -281,9 +277,12 @@
   <dialog id="edit-dialog" class="sheet">
     <form method="dialog" id="edit-form">
       <h2 id="edit-title" tabindex="-1" autofocus>Bewerken</h2>
-      <label class="field">Tijd
-        <input type="datetime-local" id="edit-time" required>
-      </label>
+      <div class="seg three" id="edit-kind" role="group" aria-label="Soort luier">
+        <button type="button" data-kind="wet"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg>Nat</button>
+        <button type="button" data-kind="dirty"><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg>Poep</button>
+        <button type="button" data-kind="both"><span class="pair"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg></span>Beide</button>
+      </div>
+      <div id="edit-time"></div>
       <label class="field" id="edit-amount-field">Hoeveelheid (ml)
         <input type="number" id="edit-amount" inputmode="numeric" min="1" max="999">
       </label>
@@ -307,9 +306,7 @@
         <input type="text" id="weight-input" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="bijv. 3850 of 3,85">
         <small id="weight-preview" aria-live="polite"></small>
       </label>
-      <label class="field">Gewogen op
-        <input type="datetime-local" id="weight-time" required>
-      </label>
+      <div id="weight-time"></div>
       <label class="field">Notitie
         <input type="text" id="weight-note" maxlength="500" placeholder="Optioneel, bijv. consultatiebureau">
       </label>
