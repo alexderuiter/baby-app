@@ -781,3 +781,11 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 .tab-plus .i { width: 24px; height: 24px; }
 main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+/* iPhone: quick taps on the day arrows (or anywhere) triggered Safari's double-tap zoom, which made
+   the Logboek page jump and look bigger. Pinch-zoom still works. Nothing may push the page sideways. */
+html { touch-action: manipulation; }
+body { overflow-x: hidden; overflow-x: clip; }
+.day-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stat { min-width: 0; overflow-wrap: anywhere; }
+.panel, .day, .notes, .weight { min-width: 0; }
