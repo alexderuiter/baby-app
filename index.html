@@ -33,6 +33,8 @@
     <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></symbol>
     <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
     <symbol id="i-pipette" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></symbol>
+    <symbol id="i-bath" viewBox="0 0 24 24"><path d="M10 4 8 6"/><path d="M17 19v2"/><path d="M2 12h20"/><path d="M7 19v2"/><path d="M9 5 7.621 3.621A2.121 2.121 0 0 0 4 5v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></symbol>
+    <symbol id="i-shower-head" viewBox="0 0 24 24"><path d="m4 4 2.5 2.5"/><path d="M13.5 6.5a4.95 4.95 0 0 0-7 7"/><path d="M15 5 5 15"/><path d="M14 17v.01"/><path d="M10 16v.01"/><path d="M13 13v.01"/><path d="M16 10v.01"/><path d="M11 20v.01"/><path d="M17 14v.01"/><path d="M20 11v.01"/></symbol>
     <symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
@@ -183,6 +185,10 @@
           <h2 class="w-label"><span class="chip-ic vit"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg></span>Vitamines</h2>
           <div class="vit-row" id="vit-today"></div>
         </article>
+        <article class="widget vit-widget wash-widget">
+          <h2 class="w-label"><span class="chip-ic wash"><svg class="i" aria-hidden="true"><use href="#i-bath"/></svg></span>Wassen</h2>
+          <div class="vit-row" id="wash-today"></div>
+        </article>
         <button type="button" class="widget today-widget" id="today-widget" data-goto="logboek">
           <span class="w-label">Vandaag</span>
           <span class="today-nums" id="today-nums"></span>
@@ -203,6 +209,10 @@
         <div class="vit-day widget" id="vit-day-wrap" hidden>
           <span class="row-label"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg>Vitamines</span>
           <div class="vit-row compact" id="vit-day"></div>
+        </div>
+        <div class="vit-day widget" id="wash-day-wrap" hidden>
+          <span class="row-label"><svg class="i" aria-hidden="true"><use href="#i-bath"/></svg>Wassen</span>
+          <div class="vit-row compact" id="wash-day"></div>
         </div>
         <div class="day-stats" id="day-stats"></div>
         <div class="widget bar-widget" id="day-bar-wrap"><div class="day-bar" id="day-bar" aria-hidden="true"></div></div>
