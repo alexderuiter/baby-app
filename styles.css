@@ -765,3 +765,19 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 .today-nums { flex: 1; }
 .toast { background: var(--ink); color: var(--on-ink); }
 @media (prefers-color-scheme: dark) { .toast { background: #3A3A42; box-shadow: 0 6px 24px rgb(0 0 0 / .5); } }
+
+/* Tab bar docked to the bottom edge like a native iPhone tab bar (was floating over the content).
+   Its own background and a top border keep it apart from the white widgets scrolling under it. */
+.tabbar {
+  left: 0; right: 0; bottom: 0; margin: 0; max-width: none; height: auto; border-radius: 0;
+  padding: 6px max(8px, env(safe-area-inset-right), calc((100vw - 560px) / 2)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left), calc((100vw - 560px) / 2));
+  background: var(--bar-bg); border-top: 1px solid var(--bar-line);
+  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root { --bar-bg: #FBFAF8; --bar-line: #DDDAD3; }
+@media (prefers-color-scheme: dark) { :root { --bar-bg: #18181B; --bar-line: #2E2E34; } }
+.tab { height: 50px; }
+.tab-plus { width: 48px; height: 48px; }
+.tab-plus .i { width: 24px; height: 24px; }
+main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
