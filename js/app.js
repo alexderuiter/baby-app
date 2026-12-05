@@ -210,6 +210,8 @@ function renderAge() {
   el.textContent = text || 'Geboortedatum toevoegen';
   el.classList.toggle('add', !text);
   el.hidden = !store; // not before the log is open
+  $('#samen-baby-age').textContent = text || 'Geboortedatum toevoegen';
+  $('#samen-baby-name').textContent = $('#baby-name').textContent;
 }
 
 // ---------- rendering ----------
@@ -219,6 +221,8 @@ const lastFeed = () => entries.find(e => e.type === 'feed');
 function render() {
   renderAge();
   renderStatus();
+  renderToday();
+  renderSamen();
   renderActive();
   renderVitamins();
   renderWeight();
@@ -246,6 +250,8 @@ function renderStatus() {
   }
   const due = feed && !running && Date.now() - new Date(feed.occurred_at) >= intervalHours() * HOUR;
   card.classList.toggle('due', Boolean(due));
+  renderRing(feed && !running ? feed : null);
+  $('#next-feed').hidden = !due; // the ring shows the next time; the text only once it's due
   $('#due-banner').hidden = !due;
   if (due) {
     $('#due-text').textContent =
@@ -259,6 +265,75 @@ function renderStatus() {
   $('#last-diaper-detail').textContent = diaper
     ? `${describe(diaper)} om ${fmtTime(diaper.occurred_at)}`
     : 'Nog niets gelogd';
+}
+
+// Ring next to the last feed: fills up from the start of the last feed to the expected next one.
+function renderRing(feed) {
+  const el = $('#feed-ring');
+  el.hidden = !feed;
+  if (!feed) { el.dataset.html = ''; el.innerHTML = ''; return; }
+  const total = intervalHours() * HOUR;
+  const frac = Math.min(1, Math.max(0, (Date.now() - new Date(feed.occurred_at)) / total));
+  const next = new Date(new Date(feed.occurred_at).getTime() + total);
+  const c = 2 * Math.PI * 36;
+  const html = `<svg viewBox="0 0 84 84" aria-hidden="true"><circle class="track" cx="42" cy="42" r="36"/>
+    <circle class="fill" cx="42" cy="42" r="36" stroke-dasharray="${(frac * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 42 42)"/></svg>
+    <span><small>${frac >= 1 ? 'was' : 'volgende'}</small><b>${timeFmt.format(next)}</b></span>`;
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+}
+
+// Small "Vandaag" widget: today's totals, tap to open the day in the log.
+function renderToday() {
+  const from = startOfDay(0);
+  const today = entries.filter(e => new Date(e.occurred_at) >= from);
+  const feeds = today.filter(e => e.type === 'feed').length;
+  const diapers = today.filter(e => e.type === 'diaper').length;
+  const html = `<span><b>${feeds}</b><small>${feeds === 1 ? 'voeding' : 'voedingen'}</small></span>
+    <span><b>${diapers}</b><small>${diapers === 1 ? 'luier' : 'luiers'}</small></span>`;
+  const el = $('#today-nums');
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+}
+
+const initial = name => escapeHtml((name || '?').trim().charAt(0).toUpperCase() || '?');
+const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', weight: 'weging', note: 'notitie' };
+const AVATAR_TONES = ['ink', 'teal', 'coral', 'indigo', 'amber'];
+
+// Samen tab: the baby, the caregivers and a few settings at a glance.
+function renderSamen() {
+  $('#samen-interval').textContent = `na ${String(intervalHours()).replace('.', ',')} uur`;
+  $('#samen-myname').textContent = myName() || 'nog niet ingevuld';
+  let people;
+  if (isShared && me) {
+    people = [...members.values()].map((m, i) => ({
+      name: m.display_name, me: m.user_id === me.user.id, owner: m.role === 'owner', tone: AVATAR_TONES[i % AVATAR_TONES.length],
+      last: entries.find(e => e.created_by_user === m.user_id),
+    }));
+  } else {
+    people = [{ name: myName() || 'Jij', me: true, tone: 'ink', last: entries[0] }];
+  }
+  const html = people.map(p => `<li><span class="avatar ${p.tone}" aria-hidden="true">${initial(p.name)}</span>
+    <span class="who"><b>${escapeHtml(p.name)}</b>${p.me ? ' (jij)' : ''}${p.owner ? ' · beheerder' : ''}
+    <small>${p.last ? `Laatst: ${LAST_WORD[p.last.type] || 'iets'} om ${fmtTime(p.last.occurred_at)}` : 'Nog niets gelogd'}</small></span></li>`).join('');
+  const list = $('#samen-people');
+  if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }
+  $('#samen-invite-text').textContent = isShared ? 'Iemand uitnodigen' : 'Delen met anderen';
+  const avatars = isShared && people.length > 1
+    ? people.slice(0, 3).map(p => `<span class="avatar ${p.tone}">${initial(p.name)}</span>`).join('') : '';
+  const av = $('#header-avatars');
+  if (av.dataset.html !== avatars) { av.dataset.html = avatars; av.innerHTML = avatars; }
+}
+
+// ---------- tabs ----------
+const TABS = ['vandaag', 'logboek', 'groei', 'samen'];
+const TAB_KEY = 'babylog.tab';
+function showTab(name) {
+  if (!TABS.includes(name)) name = 'vandaag';
+  for (const p of document.querySelectorAll('.panel')) p.hidden = p.dataset.panel !== name;
+  for (const t of document.querySelectorAll('.tab')) {
+    if (t.dataset.tab === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  }
+  try { sessionStorage.setItem(TAB_KEY, name); } catch { /* private mode */ }
+  scrollTo({ top: 0 });
 }
 
 // ---------- vitamins ----------
@@ -336,7 +411,7 @@ async function toggleVitamin(kind, offset, btn) {
 
 function renderActive() {
   const s = activeSession();
-  $('#feed-idle').hidden = Boolean(s);
+  $('#feed-card').hidden = Boolean(s); // the session card takes its place
   $('#feed-active').hidden = !s;
   if (!s) return;
   const forgotten = Date.now() - new Date(s.occurred_at) > 3 * HOUR;
@@ -1358,7 +1433,7 @@ const GATE_PANELS = ['#gate-signin', '#gate-code', '#gate-join', '#gate-create']
 function showGate(panel) {
   $('#gate').hidden = false;
   document.querySelector('main').hidden = true;
-  $('#settings-btn').hidden = true;
+  $('#tabbar').hidden = true;
   GATE_PANELS.forEach(p => { $(p).hidden = p !== panel; });
   gateError('');
   $(panel)?.querySelector('input')?.focus();
@@ -1366,7 +1441,6 @@ function showGate(panel) {
 function hideGate() {
   $('#gate').hidden = true;
   document.querySelector('main').hidden = false;
-  $('#settings-btn').hidden = false;
 }
 function gateError(text) {
   $('#gate-error').textContent = text || '';
@@ -1527,6 +1601,38 @@ for (const sel of ['#vit-today', '#vit-day', '#vit-banner']) {
   });
 }
 $('#settings-btn').addEventListener('click', () => openSettings());
+document.querySelectorAll('[data-settings], #baby-widget, #samen-invite').forEach(el =>
+  el.addEventListener('click', () => openSettings()));
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab)));
+$('#today-widget').addEventListener('click', () => { dayOffset = 0; renderDay(); showTab('logboek'); });
+$('#add-weight-top').addEventListener('click', () => openWeight(null));
+
+// Plus button: one sheet to log anything.
+$('#quick-btn').addEventListener('click', () => {
+  const s = activeSession();
+  $('#quick-feed-title').textContent = s ? 'Voeding afronden' : 'Voeding starten';
+  $('#quick-feed-sub').textContent = s ? `Bezig sinds ${fmtTime(s.occurred_at)}` : 'Timer per borst, fles erbij';
+  $('#quick-diaper').hidden = true;
+  showSheet($('#quick-dialog'));
+});
+$('#quick-dialog').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-quick], [data-qdiaper]');
+  if (!btn) return;
+  const close = () => $('#quick-dialog').close();
+  if (btn.dataset.qdiaper) { close(); showTab('vandaag'); logDiaper(btn.dataset.qdiaper, null); return; }
+  switch (btn.dataset.quick) {
+    case 'feed': {
+      close(); showTab('vandaag');
+      const s = activeSession();
+      if (s) openSession(s.id, 'finish'); else startSession();
+      break;
+    }
+    case 'past': close(); openSession(null, 'new'); break;
+    case 'diaper': $('#quick-diaper').hidden = false; break;
+    case 'weight': close(); openWeight(null); break;
+    case 'note': close(); openNote(0); break;
+  }
+});
 $('#baby-age').addEventListener('click', () => openSettings());
 $('#timeline').addEventListener('click', ev => {
   const btn = ev.target.closest('.entry');
@@ -1576,6 +1682,10 @@ async function start() {
     return;
   }
   store.subscribe(refresh);
+  $('#tabbar').hidden = false;
+  let tab = null;
+  try { tab = sessionStorage.getItem(TAB_KEY); } catch { /* private mode */ }
+  showTab(tab);
   await refresh();
 
   // Keep "x min ago" fresh, and catch up when the phone wakes up or comes online.

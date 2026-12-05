@@ -12,6 +12,9 @@ A small installable web app (PWA) for logging a baby's feeds and diapers togethe
 - Shows who logged each entry
 - Works offline-first in "this device only" mode; connect Supabase to share between phones live
 
+- Four tabs (Vandaag, Logboek, Groei, Samen) plus a plus button to log anything; widget-style blocks in light and dark
+  mode, set in Plus Jakarta Sans (self-hosted in `fonts/`, SIL Open Font License)
+
 No build step: plain HTML, CSS and ES modules.
 
 ## Run it locally

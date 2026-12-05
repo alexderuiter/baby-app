@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Baby Log – samen voedingen, luiers en gewicht van je baby bijhouden</title>
   <meta name="description" content="Baby Log is een gratis, persoonlijk logboek voor ouders en verzorgers om samen voedingen en luiers van hun baby bij te houden. Geen wachtwoord, geen betaalgegevens.">
-  <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131417" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F3F2EF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F0F11" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Baby Log">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -38,18 +39,22 @@
     <symbol id="i-sticky-note" viewBox="0 0 24 24"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-trending-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <!-- App logo: bottle with milk level (lavender with apricot) -->
+    <symbol id="logo" viewBox="0 0 120 120"><rect width="120" height="120" rx="27" fill="#E6DFF7"/><path d="M52 36V28a8 8 0 0 1 16 0v8z" fill="#F2A36A"/><rect x="42" y="34" width="36" height="12" rx="4" fill="#F2A36A"/><rect x="38" y="44" width="44" height="60" rx="14" fill="#FBF9FF"/><path d="M38 72h44v18a14 14 0 0 1-14 14H52a14 14 0 0 1-14-14z" fill="#F2A36A"/></symbol>
   </svg>
   <header class="topbar">
     <div class="title">
-      <span class="logo"><svg class="i" aria-hidden="true"><use href="#i-baby"/></svg></span>
+      <span class="logo" id="baby-initial" aria-hidden="true"><svg viewBox="0 0 120 120"><use href="#logo"/></svg></span>
       <div>
         <h1 id="baby-name">Baby Log</h1>
         <button type="button" id="baby-age" class="age" hidden></button>
       </div>
     </div>
-    <button id="settings-btn" class="icon-btn" aria-label="Instellingen">
-      <svg class="i" aria-hidden="true"><use href="#i-settings"/></svg>
-    </button>
+    <span class="avatars" id="header-avatars" aria-hidden="true"></span>
   </header>
 
   <!-- Shared mode: sign in, then create or join a baby's log -->
@@ -106,41 +111,36 @@
     <p id="gate-error" class="gate-error" role="alert" hidden></p>
   </section>
 
-  <main>
-    <div id="mode-banner" class="banner" hidden></div>
+  <main id="app-main">
+    <!-- Tab: Vandaag -->
+    <section class="panel" id="panel-vandaag" data-panel="vandaag" aria-label="Vandaag">
+      <div id="mode-banner" class="banner" hidden></div>
+      <div id="due-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="due-text"></span></div>
+      <div id="vit-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="vit-banner-text"></span></div>
 
-    <section class="status" aria-live="polite">
-      <article class="status-card feed" id="feed-card">
-        <h2><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-bottle"/></svg></span>Laatste voeding</h2>
-        <p class="ago" id="last-feed-ago">–</p>
-        <p class="detail" id="last-feed-detail">Nog niets gelogd</p>
+      <article class="widget feed-widget status-card feed" id="feed-card" aria-live="polite">
+        <div class="feed-top">
+          <div class="feed-info">
+            <h2 class="w-label"><span class="chip-ic feed"><svg class="i" aria-hidden="true"><use href="#i-bottle"/></svg></span>Laatste voeding</h2>
+            <p class="ago" id="last-feed-ago">–</p>
+            <p class="detail" id="last-feed-detail">Nog niets gelogd</p>
+          </div>
+          <div class="ring" id="feed-ring" hidden></div>
+        </div>
         <p class="next" id="next-feed"></p>
+        <div id="feed-idle">
+          <button class="btn-ink" id="start-feed"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Voeding starten</button>
+          <button class="link-btn subtle" id="add-past-feed"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg>Eerdere voeding invoeren</button>
+        </div>
       </article>
-      <article class="status-card diaper">
-        <h2><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span>Laatste luier</h2>
-        <p class="ago" id="last-diaper-ago">–</p>
-        <p class="detail" id="last-diaper-detail">Nog niets gelogd</p>
-      </article>
-    </section>
-    <div id="due-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="due-text"></span></div>
-    <div id="vit-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="vit-banner-text"></span></div>
 
-    <section class="actions" aria-label="Iets loggen">
-      <h2 class="section-title">Voeding</h2>
-      <div id="feed-idle">
-        <button class="big-btn feed wide" id="start-feed">
-          <svg class="i lg" aria-hidden="true"><use href="#i-bottle"/></svg><span>Voeding starten</span>
-        </button>
-        <button class="link-btn subtle" id="add-past-feed"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg>Eerdere voeding invoeren</button>
-      </div>
-
-      <div id="feed-active" class="session-card" hidden>
+      <div id="feed-active" class="widget session-card" hidden>
         <div class="session-head">
           <div>
             <strong>Voeding bezig</strong>
             <span class="muted" id="session-since"></span>
           </div>
-          <button class="link-btn subtle" id="session-edit">Aanpassen</button>
+          <button class="pill-btn" id="session-edit">Aanpassen</button>
         </div>
         <div class="btn-row two">
           <button class="big-btn feed timer" data-side="left">
@@ -165,66 +165,135 @@
         </div>
       </div>
 
-      <h2 class="section-title">Luier</h2>
-      <div class="btn-row">
-        <button class="big-btn diaper" data-type="diaper" data-kind="wet">
-          <svg class="i lg" aria-hidden="true"><use href="#i-droplet"/></svg><span>Nat</span>
-        </button>
-        <button class="big-btn diaper" data-type="diaper" data-kind="dirty">
-          <svg class="i lg" aria-hidden="true"><use href="#i-poop"/></svg><span>Poep</span>
-        </button>
-        <button class="big-btn diaper" data-type="diaper" data-kind="both">
-          <span class="pair"><svg class="i lg" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i lg" aria-hidden="true"><use href="#i-poop"/></svg></span><span>Beide</span>
-        </button>
-      </div>
-
-      <h2 class="section-title">Vitamines vandaag</h2>
-      <div class="vit-row" id="vit-today"></div>
-    </section>
-
-
-    <section class="day" aria-label="Dagoverzicht">
-      <div class="day-head">
-        <button class="icon-btn small" id="day-prev" aria-label="Vorige dag"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
-        <h2 id="day-title">Vandaag</h2>
-        <button class="icon-btn small" id="day-next" aria-label="Volgende dag"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
-      </div>
-      <div class="vit-day" id="vit-day-wrap" hidden>
-        <span class="row-label"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg>Vitamines</span>
-        <div class="vit-row compact" id="vit-day"></div>
-      </div>
-      <div class="day-stats" id="day-stats"></div>
-      <div class="day-bar" id="day-bar" aria-hidden="true"></div>
-      <ol id="timeline" class="timeline"></ol>
-      <p id="timeline-empty" class="empty">Nog niets gelogd op deze dag.</p>
-    </section>
-
-    <section class="notes" aria-label="Notitie">
-      <h2 class="section-title" id="note-heading">Notitie van vandaag</h2>
-      <button type="button" class="note-card" id="note-card"></button>
-      <h3 class="sub-title" id="note-list-title" hidden>Eerdere notities</h3>
-      <ol class="note-list" id="note-list" hidden></ol>
-      <button type="button" class="link-btn subtle" id="note-more" hidden></button>
-    </section>
-
-    <section class="weight" aria-label="Gewicht">
-      <h2 class="section-title">Gewicht</h2>
-      <article class="weight-card" id="weight-card">
-        <div class="weight-head">
-          <span class="badge"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span>
-          <div class="weight-now">
-            <b id="weight-now">Nog niet gewogen</b>
-            <span id="weight-when"></span>
-          </div>
+      <article class="widget diaper-widget status-card diaper">
+        <div class="diaper-info">
+          <h2 class="w-label"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span>Luier</h2>
+          <p class="ago" id="last-diaper-ago">–</p>
+          <p class="detail" id="last-diaper-detail">Nog niets gelogd</p>
         </div>
-        <ul class="weight-trend" id="weight-trend"></ul>
-        <div class="weight-chart" id="weight-chart" hidden></div>
-        <button type="button" class="secondary weight-add" id="add-weight"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Gewicht invoeren</button>
+        <div class="diaper-btns" role="group" aria-label="Luier loggen">
+          <button class="big-btn diaper" data-type="diaper" data-kind="wet"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><span>Nat</span></button>
+          <button class="big-btn diaper" data-type="diaper" data-kind="dirty"><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg><span>Poep</span></button>
+          <button class="big-btn diaper" data-type="diaper" data-kind="both"><span class="pair"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg></span><span>Beide</span></button>
+        </div>
       </article>
-      <ol class="weight-list" id="weight-list" aria-label="Alle metingen" hidden></ol>
-      <button type="button" class="link-btn subtle" id="weight-more" hidden></button>
+
+      <div class="widget-grid">
+        <article class="widget vit-widget">
+          <h2 class="w-label"><span class="chip-ic vit"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg></span>Vitamines</h2>
+          <div class="vit-row" id="vit-today"></div>
+        </article>
+        <button type="button" class="widget today-widget" id="today-widget" data-goto="logboek">
+          <span class="w-label">Vandaag</span>
+          <span class="today-nums" id="today-nums"></span>
+          <svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Tab: Logboek -->
+    <section class="panel" id="panel-logboek" data-panel="logboek" aria-label="Logboek" hidden>
+      <h1 class="panel-title">Logboek</h1>
+      <section class="day" aria-label="Dagoverzicht">
+        <div class="day-head">
+          <button class="icon-btn small" id="day-prev" aria-label="Vorige dag"><svg class="i" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+          <h2 id="day-title">Vandaag</h2>
+          <button class="icon-btn small" id="day-next" aria-label="Volgende dag"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        </div>
+        <div class="vit-day widget" id="vit-day-wrap" hidden>
+          <span class="row-label"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg>Vitamines</span>
+          <div class="vit-row compact" id="vit-day"></div>
+        </div>
+        <div class="day-stats" id="day-stats"></div>
+        <div class="widget bar-widget" id="day-bar-wrap"><div class="day-bar" id="day-bar" aria-hidden="true"></div></div>
+        <ol id="timeline" class="timeline"></ol>
+        <p id="timeline-empty" class="empty">Nog niets gelogd op deze dag.</p>
+      </section>
+
+      <section class="notes" aria-label="Notitie">
+        <h2 class="section-title" id="note-heading">Notitie van vandaag</h2>
+        <button type="button" class="note-card" id="note-card"></button>
+        <h3 class="sub-title" id="note-list-title" hidden>Eerdere notities</h3>
+        <ol class="note-list" id="note-list" hidden></ol>
+        <button type="button" class="link-btn subtle" id="note-more" hidden></button>
+      </section>
+    </section>
+
+    <!-- Tab: Groei -->
+    <section class="panel" id="panel-groei" data-panel="groei" aria-label="Groei" hidden>
+      <div class="panel-head">
+        <h1 class="panel-title">Groei</h1>
+        <button type="button" class="pill-btn ink" id="add-weight-top"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Gewicht</button>
+      </div>
+      <section class="weight" aria-label="Gewicht">
+        <article class="weight-card" id="weight-card">
+          <div class="weight-head">
+            <span class="badge"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span>
+            <div class="weight-now">
+              <b id="weight-now">Nog niet gewogen</b>
+              <span id="weight-when"></span>
+            </div>
+          </div>
+          <ul class="weight-trend" id="weight-trend"></ul>
+          <div class="weight-chart" id="weight-chart" hidden></div>
+          <button type="button" class="secondary weight-add" id="add-weight"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Gewicht invoeren</button>
+        </article>
+        <ol class="weight-list widget" id="weight-list" aria-label="Alle metingen" hidden></ol>
+        <button type="button" class="link-btn subtle" id="weight-more" hidden></button>
+      </section>
+    </section>
+
+    <!-- Tab: Samen -->
+    <section class="panel" id="panel-samen" data-panel="samen" aria-label="Samen" hidden>
+      <h1 class="panel-title">Samen</h1>
+      <button type="button" class="widget baby-widget" id="baby-widget">
+        <span class="logo big" aria-hidden="true"><svg viewBox="0 0 120 120"><use href="#logo"/></svg></span>
+        <span class="baby-text"><b id="samen-baby-name">Baby Log</b><small id="samen-baby-age">Geboortedatum toevoegen</small></span>
+        <span class="pill-btn">Wijzig</span>
+      </button>
+      <div class="widget list-widget">
+        <h2 class="w-label">Verzorgers</h2>
+        <ul class="people" id="samen-people"></ul>
+        <button type="button" class="row-btn" id="samen-invite"><span class="plus-dot" aria-hidden="true">+</span><span id="samen-invite-text">Iemand uitnodigen</span></button>
+      </div>
+      <div class="widget list-widget">
+        <button type="button" class="row-btn setting" data-settings><span>Herinnering voeding</span><span class="val" id="samen-interval"></span></button>
+        <button type="button" class="row-btn setting" data-settings><span>Je naam</span><span class="val" id="samen-myname"></span></button>
+        <button type="button" class="row-btn setting" id="settings-btn"><span>Alle instellingen</span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+      </div>
+      <p class="muted center">Weergave volgt automatisch licht of donker van je telefoon.</p>
     </section>
   </main>
+
+  <nav class="tabbar" id="tabbar" aria-label="Tabbladen" hidden>
+    <button type="button" class="tab" data-tab="vandaag" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg>Vandaag</button>
+    <button type="button" class="tab" data-tab="logboek"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Logboek</button>
+    <button type="button" class="tab-plus" id="quick-btn" aria-label="Iets loggen"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <button type="button" class="tab" data-tab="groei"><svg class="i" aria-hidden="true"><use href="#i-trending-up"/></svg>Groei</button>
+    <button type="button" class="tab" data-tab="samen"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg>Samen</button>
+  </nav>
+
+  <!-- Plus button: log anything -->
+  <dialog id="quick-dialog" class="sheet quick-sheet">
+    <form method="dialog">
+      <div class="quick-head">
+        <h2 tabindex="-1" autofocus>Iets loggen</h2>
+        <button value="cancel" class="close-btn" aria-label="Sluiten"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <button type="button" class="quick-main" data-quick="feed"><span class="chip-ic big"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></span><span><b id="quick-feed-title">Voeding starten</b><small id="quick-feed-sub">Timer per borst, fles erbij</small></span></button>
+      <div class="quick-grid">
+        <button type="button" class="quick-tile" data-quick="past"><span class="chip-ic feed"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg></span><b>Eerdere voeding</b></button>
+        <button type="button" class="quick-tile" data-quick="diaper"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span><b>Luier</b></button>
+        <button type="button" class="quick-tile" data-quick="weight"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span><b>Gewicht</b></button>
+        <button type="button" class="quick-tile" data-quick="note"><span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><b>Notitie</b></button>
+      </div>
+      <div class="quick-diaper" id="quick-diaper" hidden>
+        <button type="button" class="big-btn diaper" data-qdiaper="wet">Nat</button>
+        <button type="button" class="big-btn diaper" data-qdiaper="dirty">Poep</button>
+        <button type="button" class="big-btn diaper" data-qdiaper="both">Beide</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden>
     <span id="toast-text"></span>
