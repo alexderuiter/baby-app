@@ -36,8 +36,8 @@
     --text: #ECEBE8;
     --muted: #A2A1A8;
     --border: #2E2E34;
-    --ink: #ECEBE8;
-    --on-ink: #17181C;
+    --ink: #34343B;      /* raised dark grey: calmer at night than a white button */
+    --on-ink: #ECEBE8;
     --feed: #FF9473;
     --feed-soft: #3A231B;
     --diaper: #7FD1B5;
@@ -763,3 +763,5 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 .today-widget > .i { color: var(--muted); }
 .today-widget .w-label { min-width: 4.5em; }
 .today-nums { flex: 1; }
+.toast { background: var(--ink); color: var(--on-ink); }
+@media (prefers-color-scheme: dark) { .toast { background: #3A3A42; box-shadow: 0 6px 24px rgb(0 0 0 / .5); } }
