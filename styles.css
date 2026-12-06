@@ -560,6 +560,9 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 .chip-ic.feed { background: var(--feed-soft); color: var(--feed); }
 .chip-ic.diaper { background: var(--diaper-soft); color: var(--diaper); }
 .chip-ic.vit { background: var(--vit-soft); color: var(--vit); }
+:root { --wash: #2D6A93; --wash-soft: #E0EEF7; }
+@media (prefers-color-scheme: dark) { :root { --wash: #8CC4EA; --wash-soft: #18293A; } }
+.chip-ic.wash { background: var(--wash-soft); color: var(--wash); }
 .chip-ic.weight { background: var(--weight-soft); color: var(--weight); }
 .chip-ic.note { background: var(--note-soft); color: var(--note); }
 .chip-ic.big { width: 48px; height: 48px; border-radius: 15px; background: var(--feed); color: #fff; }

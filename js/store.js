@@ -7,7 +7,7 @@
 //   remove(id) -> Promise<void>
 //   subscribe(onChange) -> unsubscribe()   onChange fires when another device/tab changed data
 //
-// Entry: { id, space_id, type: 'feed'|'diaper'|'vitamin'|'weight'|'note'|'alcohol', kind, amount_ml, weight_g, note,
+// Entry: { id, space_id, type: 'feed'|'diaper'|'vitamin'|'bath'|'weight'|'note'|'alcohol', kind, amount_ml, weight_g, note,
 //          created_by (name), created_by_user (account id, shared mode), occurred_at, created_at }
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { safeGet, safeSet } from './space.js';
