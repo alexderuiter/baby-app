@@ -33,6 +33,9 @@
     <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></symbol>
     <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
     <symbol id="i-pipette" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></symbol>
+    <symbol id="i-wine" viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M7 10h10"/><path d="M12 15v7"/><path d="M12 15a5 5 0 0 0 5-5c0-2-.5-4-2-8H9c-1.5 4-2 6-2 8a5 5 0 0 0 5 5Z"/></symbol>
+    <symbol id="i-beer" viewBox="0 0 24 24"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/></symbol>
+    <symbol id="i-martini" viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M12 11v11"/><path d="m19 3-7 8-7-8Z"/></symbol>
     <symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
@@ -117,6 +120,22 @@
       <div id="mode-banner" class="banner" hidden></div>
       <div id="due-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="due-text"></span></div>
       <div id="vit-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="vit-banner-text"></span></div>
+
+      <article class="widget alc-widget" id="alc-card" aria-live="polite" hidden>
+        <div class="feed-top">
+          <div class="feed-info">
+            <h2 class="w-label"><span class="chip-ic alc"><svg class="i" aria-hidden="true"><use href="#i-wine"/></svg></span>Alcohol en borstvoeding</h2>
+            <p class="ago" id="alc-left">–</p>
+            <p class="detail" id="alc-detail"></p>
+          </div>
+          <div class="ring alc-ring" id="alc-ring"></div>
+        </div>
+        <div class="alc-actions">
+          <button type="button" class="pill-btn" id="alc-more"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Nog een glas</span></button>
+          <button type="button" class="link-btn subtle" id="alc-how" aria-expanded="false">Hoe wordt dit berekend?</button>
+        </div>
+        <div class="alc-info muted" id="alc-info" hidden></div>
+      </article>
 
       <article class="widget feed-widget status-card feed" id="feed-card" aria-live="polite">
         <div class="feed-top">
@@ -286,6 +305,15 @@
         <button type="button" class="quick-tile" data-quick="diaper"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span><b>Luier</b></button>
         <button type="button" class="quick-tile" data-quick="weight"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span><b>Gewicht</b></button>
         <button type="button" class="quick-tile" data-quick="note"><span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><b>Notitie</b></button>
+        <button type="button" class="quick-tile wide" data-quick="alcohol"><span class="chip-ic alc"><svg class="i" aria-hidden="true"><use href="#i-wine"/></svg></span><span><b>Glas alcohol</b><small>Aftellen tot borstvoeding weer kan</small></span></button>
+      </div>
+      <div class="quick-alc" id="quick-alc" hidden>
+        <p class="muted small">Eén standaardglas: 250 ml bier, 100 ml wijn of 35 ml sterke drank. Groot glas bier (0,5 L)? Tik twee keer.</p>
+        <div class="quick-diaper">
+          <button type="button" class="big-btn alc" data-qalc="beer"><svg class="i" aria-hidden="true"><use href="#i-beer"/></svg><span>Bier</span></button>
+          <button type="button" class="big-btn alc" data-qalc="wine"><svg class="i" aria-hidden="true"><use href="#i-wine"/></svg><span>Wijn</span></button>
+          <button type="button" class="big-btn alc" data-qalc="spirits"><svg class="i" aria-hidden="true"><use href="#i-martini"/></svg><span>Sterk</span></button>
+        </div>
       </div>
       <div class="quick-diaper" id="quick-diaper" hidden>
         <button type="button" class="big-btn diaper" data-qdiaper="wet">Nat</button>
@@ -428,6 +456,10 @@
       <label class="field">Voedingsinterval (uur)
         <input type="number" id="settings-interval" inputmode="decimal" min="1" max="8" step="0.5">
         <small>Na zoveel uur sinds het begin van de laatste voeding krijg je een seintje.</small>
+      </label>
+      <label class="field">Gewicht moeder (kg)
+        <input type="number" id="settings-mom-weight" inputmode="decimal" min="35" max="200" step="1" placeholder="65">
+        <small>Alleen voor de schatting na een glas alcohol. Leeg laten = 65 kg. Blijft op dit apparaat.</small>
       </label>
       <div id="share-block" class="share-block">
         <h3 id="members-title">Verzorgers</h3>
