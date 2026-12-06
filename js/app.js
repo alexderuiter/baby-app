@@ -8,7 +8,6 @@ const BOTTLE_KEY = 'babylog.lastBottle';
 const INTERVAL_KEY = 'babylog.intervalHours';
 const MILK_KEY = 'babylog.lastMilk';
 const BIRTH_KEY = 'babylog.birth';
-const MOM_WEIGHT_KEY = 'babylog.momWeightKg';
 const MIN = 60000;
 const HOUR = 60 * MIN;
 
@@ -629,35 +628,25 @@ function flash(btn) {
 }
 
 // ---------- alcohol and breastfeeding ----------
-// Each entry (type 'alcohol', kind beer|wine|spirits) is one standard glass of 10 g alcohol
-// (Dutch standard: 250 ml beer, 100 ml wine, 35 ml spirits). Alcohol in breast milk follows the
-// level in the blood, so we estimate when the blood level is back to zero with the Widmark formula:
-// grams / (r * body weight) is the peak in promille, which drops by beta promille per hour on average.
-// A margin is added on top because absorption takes a while and people differ.
-const ALC = { grams: 10, r: 0.55, beta: 0.15, marginMin: 30, defaultKg: 65 };
+// Each entry (type 'alcohol', kind beer|wine|spirits) is one standard glass (10 g alcohol:
+// 250 ml beer, 100 ml wine, 35 ml spirits). Official Dutch advice (Trimbos-instituut, alcoholinfo.nl,
+// and the JGZ GroeiGids): wait 3 hours per standard glass before breastfeeding, so 2 glasses = 6 hours.
+// The waits add up: a glass drunk while still waiting adds 3 hours on top.
+const ALC_WAIT = 3 * HOUR;
 const ALC_ICONS = { beer: 'beer', wine: 'wine', spirits: 'martini' };
 const ALC_SHOW_AFTER = HOUR; // keep the "probably out again" card for a while after the countdown ends
 
-function momWeight() {
-  const v = Number(safeGet(MOM_WEIGHT_KEY));
-  return v >= 35 && v <= 200 ? v : ALC.defaultKg;
-}
-
-// The current drinking spell: its glasses, when it started and the estimated time it's out of the milk.
+// The current drinking spell: its glasses, when it started and when breastfeeding is OK again.
 function alcoholStatus(now = Date.now()) {
-  const drinks = entries.filter(e => isAlcohol(e) && now - new Date(e.occurred_at) < DAY)
+  const drinks = entries.filter(e => isAlcohol(e) && now - new Date(e.occurred_at) < 2 * DAY)
     .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   if (!drinks.length) return null;
-  const perHour = ALC.beta * ALC.r * momWeight(); // grams broken down per hour
-  let grams = 0, last = 0, clear = 0, spell = [];
+  let clear = 0, spell = [];
   for (const d of drinks) {
     const t = new Date(d.occurred_at).getTime();
-    if (spell.length && t >= clear) { spell = []; grams = 0; } // the previous spell was already over
-    if (spell.length) grams = Math.max(0, grams - perHour * (t - last) / HOUR);
-    grams += ALC.grams;
-    last = t;
+    if (t >= clear) spell = []; // the previous spell was already over
+    clear = Math.max(clear, t) + ALC_WAIT;
     spell.push(d);
-    clear = t + (grams / perHour) * HOUR + ALC.marginMin * MIN;
   }
   return { drinks: spell, start: new Date(spell[0].occurred_at).getTime(), clear };
 }
@@ -692,13 +681,11 @@ function renderAlcohol() {
   const ring = $('#alc-ring');
   if (ring.dataset.html !== html) { ring.dataset.html = html; ring.innerHTML = html; }
   $('#alc-more').dataset.kind = st.drinks.at(-1).kind;
-  const info = `<p>Een schatting, geen garantie. Alcohol in moedermelk volgt het alcoholgehalte in je bloed.
-    We rekenen met de gemiddelde afbraak (ongeveer 0,15 promille per uur) voor een moeder van ${momWeight()} kg,
-    plus een half uur marge. Voor één glas is dat zo'n ${alcCountdown((ALC.grams / (ALC.beta * ALC.r * momWeight())) * HOUR + ALC.marginMin * MIN)}.
-    Het Voedingscentrum adviseert 2 à 3 uur per glas.</p>
-    <p>Eén glas = één standaardglas: 250 ml bier, 100 ml wijn of 35 ml sterke drank. Kolven en weggooien maakt het niet sneller.
-    Voelt de moeder zich nog aangeschoten, wacht dan langer.</p>
-    <p><button type="button" class="link-btn" data-settings>Gewicht aanpassen</button></p>`;
+  const info = `<p>Advies van het Trimbos-instituut en het consultatiebureau (GroeiGids): wacht 3 uur per glas
+    voordat je weer borstvoeding geeft. Twee glazen is dus 6 uur, drie glazen 9 uur. Dat geldt voor iedereen, los van je gewicht.</p>
+    <p>Eén glas = één standaardglas: 250 ml bier, 100 ml wijn of 35 ml sterke drank. Een groot glas telt dubbel.
+    Kolven en weggooien maakt het niet sneller. Bij een jonge baby kun je beter nog wat langer wachten.</p>
+    <p><a href="https://www.alcoholinfo.nl/zwanger/borstvoeding/" target="_blank" rel="noopener">Lees meer op alcoholinfo.nl</a></p>`;
   const infoEl = $('#alc-info');
   if (infoEl.dataset.html !== info) { infoEl.dataset.html = info; infoEl.innerHTML = info; }
 }
@@ -1378,7 +1365,6 @@ function openSettings(firstRun = false) {
   $('#settings-title').textContent = firstRun ? 'Welkom! Wie houdt het bij?' : 'Instellingen';
   $('#settings-name').value = myName() || '';
   $('#settings-interval').value = intervalHours();
-  $('#settings-mom-weight').value = safeGet(MOM_WEIGHT_KEY) ? momWeight() : '';
   const b = birth();
   $('#settings-birth-date').value = b?.date || '';
   $('#settings-birth-time').value = b?.time || '';
@@ -1432,9 +1418,6 @@ async function refreshSpace() {
 $('#settings-dialog').addEventListener('close', async () => {
   const hours = Number($('#settings-interval').value);
   if (hours >= 1 && hours <= 8) safeSet(INTERVAL_KEY, String(hours));
-  const kg = Number(String($('#settings-mom-weight').value).replace(',', '.'));
-  if (kg >= 35 && kg <= 200) safeSet(MOM_WEIGHT_KEY, String(kg));
-  else if (!$('#settings-mom-weight').value) safeRemove(MOM_WEIGHT_KEY);
   const name = $('#settings-name').value.trim();
   await saveBirth();
   if (!isShared) { safeSet(NAME_KEY, name); render(); return; }
@@ -1741,7 +1724,6 @@ $('#alc-how').addEventListener('click', ev => {
   $('#alc-info').hidden = !open;
   ev.currentTarget.setAttribute('aria-expanded', String(open));
 });
-$('#alc-info').addEventListener('click', ev => { if (ev.target.closest('[data-settings]')) openSettings(); });
 
 // Plus button: one sheet to log anything.
 $('#quick-btn').addEventListener('click', () => {

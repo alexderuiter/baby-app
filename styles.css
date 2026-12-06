@@ -818,3 +818,4 @@ body { overflow-x: hidden; overflow-x: clip; }
 .quick-alc[hidden] { display: none; }
 .quick-alc p { margin: 0; }
 .entry.alcohol .dot { background: var(--alc-soft); color: var(--alc); }
+.alc-info a { color: var(--text); font-weight: 700; }
