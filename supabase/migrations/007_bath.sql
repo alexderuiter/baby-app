@@ -1,4 +1,5 @@
 -- Washing: an entry of type 'bath' per day the baby was washed, kind 'bath' (in bad) or 'shower' (onder de douche).
+-- Also allows 'alcohol' (from 008), so it doesn't matter which of the two you run first.
 -- Safe to run more than once; only widens what is allowed.
 
 do $$
@@ -15,7 +16,7 @@ begin
 end $$;
 
 alter table public.entries add constraint entries_type_check
-  check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'note'));
+  check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'note', 'alcohol'));
 
 alter table public.entries add constraint entries_kind_check check (
   (type = 'feed'    and kind in ('session', 'left', 'right', 'bottle')) or
@@ -23,5 +24,6 @@ alter table public.entries add constraint entries_kind_check check (
   (type = 'vitamin' and kind in ('k', 'd')) or
   (type = 'bath'    and kind in ('bath', 'shower')) or
   (type = 'weight'  and kind = 'weight') or
-  (type = 'note'    and kind = 'day')
+  (type = 'note'    and kind = 'day') or
+  (type = 'alcohol' and kind in ('beer', 'wine', 'spirits'))
 );

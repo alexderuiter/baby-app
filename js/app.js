@@ -14,6 +14,7 @@ const HOUR = 60 * MIN;
 const LABELS = {
   feed: { session: 'Voeding', left: 'Borst · links', right: 'Borst · rechts', bottle: 'Fles' },
   diaper: { wet: 'Natte luier', dirty: 'Poepluier', both: 'Natte luier + poep' },
+  alcohol: { beer: 'Glas bier', wine: 'Glas wijn', spirits: 'Glas sterke drank' },
 };
 // Standard end-of-feed options. Stored as these keys in entries.tags.
 const TAGS_HOW = {
@@ -99,6 +100,7 @@ const isVitamin = e => e.type === 'vitamin';
 const isBath = e => e.type === 'bath';
 const isWeight = e => e.type === 'weight';
 const isNote = e => e.type === 'note';
+const isAlcohol = e => e.type === 'alcohol';
 const isSession = e => e.type === 'feed' && e.kind === 'session';
 const isRunning = e => isSession(e) && !e.ended_at;
 
@@ -226,6 +228,7 @@ function render() {
   renderStatus();
   renderToday();
   renderSamen();
+  renderAlcohol();
   renderActive();
   renderVitamins();
   renderWash();
@@ -299,7 +302,7 @@ function renderToday() {
 }
 
 const initial = name => escapeHtml((name || '?').trim().charAt(0).toUpperCase() || '?');
-const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', note: 'notitie' };
+const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', note: 'notitie', alcohol: 'glas' };
 const AVATAR_TONES = ['ink', 'teal', 'coral', 'indigo', 'amber'];
 
 // Samen tab: the baby, the caregivers and a few settings at a glance.
@@ -549,9 +552,9 @@ function renderDay() {
     ].filter(Boolean).join(' · ');
     return `<li><button class="entry ${e.type}" data-id="${escapeHtml(e.id)}">
       <span class="time">${time}</span>
-      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
+      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
       <span class="what">${escapeHtml(describe(e))}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>
-      <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : 'luier'}">${gap}</span>
+      <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isAlcohol(e) ? 'glas' : 'luier'}">${gap}</span>
     </button></li>`;
   }).join('');
 }
@@ -655,6 +658,89 @@ function flash(btn) {
   navigator.vibrate?.(15);
 }
 
+// ---------- alcohol and breastfeeding ----------
+// Each entry (type 'alcohol', kind beer|wine|spirits) is one standard glass (10 g alcohol:
+// 250 ml beer, 100 ml wine, 35 ml spirits). Official Dutch advice (Trimbos-instituut, alcoholinfo.nl,
+// and the JGZ GroeiGids): wait 3 hours per standard glass before breastfeeding, so 2 glasses = 6 hours.
+// The waits add up: a glass drunk while still waiting adds 3 hours on top.
+const ALC_WAIT = 3 * HOUR;
+const ALC_ICONS = { beer: 'beer', wine: 'wine', spirits: 'martini' };
+const ALC_SHOW_AFTER = HOUR; // keep the "probably out again" card for a while after the countdown ends
+
+// The current drinking spell: its glasses, when it started and when breastfeeding is OK again.
+function alcoholStatus(now = Date.now()) {
+  const drinks = entries.filter(e => isAlcohol(e) && now - new Date(e.occurred_at) < 2 * DAY)
+    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  if (!drinks.length) return null;
+  let clear = 0, spell = [];
+  for (const d of drinks) {
+    const t = new Date(d.occurred_at).getTime();
+    if (t >= clear) spell = []; // the previous spell was already over
+    clear = Math.max(clear, t) + ALC_WAIT;
+    spell.push(d);
+  }
+  return { drinks: spell, start: new Date(spell[0].occurred_at).getTime(), clear };
+}
+
+const alcCountdown = ms => {
+  const min = Math.ceil(ms / MIN);
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}u ${String(m).padStart(2, '0')}m` : `${m} min`;
+};
+
+function renderAlcohol() {
+  const card = $('#alc-card');
+  const st = alcoholStatus();
+  const now = Date.now();
+  const show = Boolean(st) && now < st.clear + ALC_SHOW_AFTER;
+  card.hidden = !show;
+  if (!show) return;
+  const waiting = now < st.clear;
+  const n = st.drinks.length;
+  const glasses = `${n} ${n === 1 ? 'glas' : 'glazen'} (${st.drinks.map(d => fmtTime(d.occurred_at)).join(', ')})`;
+  card.classList.toggle('clear', !waiting);
+  $('#alc-left').textContent = waiting ? alcCountdown(st.clear - now) : 'Waarschijnlijk weer uit de melk';
+  $('#alc-detail').textContent = waiting
+    ? `Nog wachten tot ongeveer ${timeFmt.format(st.clear)} · ${glasses}`
+    : `Sinds ongeveer ${timeFmt.format(st.clear)} · ${glasses}`;
+  const total = st.clear - st.start;
+  const frac = Math.min(1, Math.max(0, (now - st.start) / total));
+  const c = 2 * Math.PI * 36;
+  const html = `<svg viewBox="0 0 84 84" aria-hidden="true"><circle class="track" cx="42" cy="42" r="36"/>
+    <circle class="fill" cx="42" cy="42" r="36" stroke-dasharray="${(frac * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 42 42)"/></svg>
+    <span><small>${waiting ? 'veilig rond' : 'veilig sinds'}</small><b>${timeFmt.format(st.clear)}</b></span>`;
+  const ring = $('#alc-ring');
+  if (ring.dataset.html !== html) { ring.dataset.html = html; ring.innerHTML = html; }
+  $('#alc-more').dataset.kind = st.drinks.at(-1).kind;
+  const info = `<p>Advies van het Trimbos-instituut en het consultatiebureau (GroeiGids): wacht 3 uur per glas
+    voordat je weer borstvoeding geeft. Twee glazen is dus 6 uur, drie glazen 9 uur. Dat geldt voor iedereen, los van je gewicht.</p>
+    <p>Eén glas = één standaardglas: 250 ml bier, 100 ml wijn of 35 ml sterke drank. Een groot glas telt dubbel.
+    Kolven en weggooien maakt het niet sneller. Bij een jonge baby kun je beter nog wat langer wachten.</p>
+    <p><a href="https://www.alcoholinfo.nl/zwanger/borstvoeding/" target="_blank" rel="noopener">Lees meer op alcoholinfo.nl</a></p>`;
+  const infoEl = $('#alc-info');
+  if (infoEl.dataset.html !== info) { infoEl.dataset.html = info; infoEl.innerHTML = info; }
+}
+
+const alcBusy = new Set();
+async function logAlcohol(kind, btn) {
+  flash(btn);
+  if (alcBusy.has(kind)) return;
+  alcBusy.add(kind);
+  try {
+    const row = await addEntry({ type: 'alcohol', kind });
+    toast(`${describe(row)} gelogd`, async () => {
+      await store.remove(row.id);
+      entries = entries.filter(e => e.id !== row.id);
+      render();
+    });
+  } catch (err) {
+    console.error(err);
+    toast(/check constraint|violates/i.test(err.message)
+      ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor alcohol.'
+      : `Niet opgeslagen: ${err.message}`);
+  } finally { alcBusy.delete(kind); }
+}
+
 // ---------- diapers ----------
 // A diaper whose save is still on its way: extra taps on the same button don't log it twice.
 const diaperBusy = new Set();
@@ -685,11 +771,15 @@ function stopTimerPatch(s) {
 
 async function startSession() {
   flash($('#start-feed'));
+  const alc = alcoholStatus();
   try {
     await addEntry({
       type: 'feed', kind: 'session', occurred_at: new Date().toISOString(),
       ended_at: null, left_sec: 0, right_sec: 0, timer_side: null, timer_started_at: null, tags: [],
     });
+    if (alc && Date.now() < alc.clear) {
+      toast(`Let op: nog alcohol tot ±${timeFmt.format(alc.clear)}`);
+    }
   } catch (err) { fail(err); }
 }
 
@@ -1665,6 +1755,12 @@ document.querySelectorAll('[data-settings], #baby-widget, #samen-invite').forEac
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab)));
 $('#today-widget').addEventListener('click', () => { dayOffset = 0; renderDay(); showTab('logboek'); });
 $('#add-weight-top').addEventListener('click', () => openWeight(null));
+$('#alc-more').addEventListener('click', ev => logAlcohol(ev.currentTarget.dataset.kind || 'wine', ev.currentTarget));
+$('#alc-how').addEventListener('click', ev => {
+  const open = $('#alc-info').hidden;
+  $('#alc-info').hidden = !open;
+  ev.currentTarget.setAttribute('aria-expanded', String(open));
+});
 
 // Plus button: one sheet to log anything.
 $('#quick-btn').addEventListener('click', () => {
@@ -1672,13 +1768,15 @@ $('#quick-btn').addEventListener('click', () => {
   $('#quick-feed-title').textContent = s ? 'Voeding afronden' : 'Voeding starten';
   $('#quick-feed-sub').textContent = s ? `Bezig sinds ${fmtTime(s.occurred_at)}` : 'Timer per borst, fles erbij';
   $('#quick-diaper').hidden = true;
+  $('#quick-alc').hidden = true;
   showSheet($('#quick-dialog'));
 });
 $('#quick-dialog').addEventListener('click', ev => {
-  const btn = ev.target.closest('[data-quick], [data-qdiaper]');
+  const btn = ev.target.closest('[data-quick], [data-qdiaper], [data-qalc]');
   if (!btn) return;
   const close = () => $('#quick-dialog').close();
   if (btn.dataset.qdiaper) { close(); showTab('vandaag'); logDiaper(btn.dataset.qdiaper, null); return; }
+  if (btn.dataset.qalc) { close(); showTab('vandaag'); logAlcohol(btn.dataset.qalc, null); return; }
   switch (btn.dataset.quick) {
     case 'feed': {
       close(); showTab('vandaag');
@@ -1687,7 +1785,8 @@ $('#quick-dialog').addEventListener('click', ev => {
       break;
     }
     case 'past': close(); openSession(null, 'new'); break;
-    case 'diaper': $('#quick-diaper').hidden = false; break;
+    case 'diaper': $('#quick-alc').hidden = true; $('#quick-diaper').hidden = false; break;
+    case 'alcohol': $('#quick-diaper').hidden = true; $('#quick-alc').hidden = false; break;
     case 'weight': close(); openWeight(null); break;
     case 'note': close(); openNote(0); break;
   }

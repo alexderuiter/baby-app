@@ -48,19 +48,21 @@ create index if not exists invites_space_idx on public.invites (space_id);
 create table if not exists public.entries (
   id              uuid primary key default gen_random_uuid(),
   space_id        uuid not null references public.spaces (id) on delete cascade,
-  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'note')),
+  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'note', 'alcohol')),
   kind            text not null check (
                     -- 'session' = a feeding session (left/right/bottle are older single entries)
                     (type = 'feed'   and kind in ('session', 'left', 'right', 'bottle')) or
                     (type = 'diaper' and kind in ('wet', 'dirty', 'both')) or
                     -- daily vitamin drops, one entry per day given
                     (type = 'vitamin' and kind in ('k', 'd')) or
-                    -- washed that day: in bath or under the shower, one entry per day each
-                    (type = 'bath'    and kind in ('bath', 'shower')) or
                     -- each time the baby was weighed, weight in weight_g
                     (type = 'weight'  and kind = 'weight') or
                     -- daily note (one per day, at 12:00), text in note, tags in tags
-                    (type = 'note'    and kind = 'day')
+                    (type = 'note'    and kind = 'day') or
+                    -- bath or shower, one per day each
+                    (type = 'bath'    and kind in ('bath', 'shower')) or
+                    -- one standard glass of alcohol drunk by the breastfeeding mother
+                    (type = 'alcohol' and kind in ('beer', 'wine', 'spirits'))
                   ),
   amount_ml       integer check (amount_ml is null or (amount_ml > 0 and amount_ml < 1000)),
   note            text check (note is null or char_length(note) <= 1000),
