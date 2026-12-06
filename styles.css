@@ -563,6 +563,7 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 :root { --wash: #2D6A93; --wash-soft: #E0EEF7; }
 @media (prefers-color-scheme: dark) { :root { --wash: #8CC4EA; --wash-soft: #18293A; } }
 .chip-ic.wash { background: var(--wash-soft); color: var(--wash); }
+.wash-widget .detail { margin: -4px 0 0; color: var(--muted); font-size: .85rem; }
 .chip-ic.weight { background: var(--weight-soft); color: var(--weight); }
 .chip-ic.note { background: var(--note-soft); color: var(--note); }
 .chip-ic.big { width: 48px; height: 48px; border-radius: 15px; background: var(--feed); color: #fff; }

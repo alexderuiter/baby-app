@@ -32,7 +32,7 @@ function openLocalStore(spaceId) {
     try { return JSON.parse(safeGet(key) || '[]'); } catch { return []; }
   };
   // Keep the newest 2000 entries, plus every weighing and daily note (those matter long-term).
-  const keep = e => e.type === 'weight' || e.type === 'note';
+  const keep = e => e.type === 'weight' || e.type === 'note' || e.type === 'bath';
   const write = list => {
     const sorted = sortNewestFirst(list);
     const recent = new Set(sorted.slice(0, 2000));
@@ -43,6 +43,7 @@ function openLocalStore(spaceId) {
     async list() { return sortNewestFirst(read()).slice(0, LIMIT); },
     async listWeights() { return sortNewestFirst(read().filter(e => e.type === 'weight')); },
     async listNotes() { return sortNewestFirst(read().filter(e => e.type === 'note')); },
+    async listBaths() { return sortNewestFirst(read().filter(e => e.type === 'bath')).slice(0, 50); },
     async add(entry) {
       const row = {
         id: crypto.randomUUID(),
@@ -109,6 +110,14 @@ async function openSupabaseStore(spaceId, { userId } = {}) {
         .eq('type', 'note')
         .order('occurred_at', { ascending: false })
         .limit(2000));
+    },
+    // The latest baths/showers: the last one can be older than the recent entries list() returns.
+    async listBaths() {
+      return check(await db.from('entries').select('*')
+        .eq('space_id', spaceId)
+        .eq('type', 'bath')
+        .order('occurred_at', { ascending: false })
+        .limit(50));
     },
     async add(entry) {
       // The database stamps new rows with the signed-in account. When Undo restores

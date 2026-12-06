@@ -54,6 +54,7 @@ let store;
 let entries = [];
 let weights = [];     // every weighing, newest first (loaded separately: they are rare but needed in full)
 let notes = [];       // every daily note, newest first (loaded separately, like weights)
+let baths = [];       // latest baths/showers (loaded separately: the last one may be older than `entries`)
 let undoTimer;
 let cloud;            // js/cloud.js, loaded in shared mode only
 let me = null;        // shared mode: { user, space: { id, name, myName, role }, spaces: [...] }
@@ -399,6 +400,7 @@ async function toggleDaily(type, kind, offset, btn) {
     if (given.length) {
       for (const e of given) await store.remove(e.id);
       entries = entries.filter(e => !given.includes(e));
+      baths = baths.filter(b => !given.some(e => e.id === b.id));
       render();
       toast(`${label} ${off}`, async () => {
         for (const e of given) { const { id, created_at, space_id, ...rest } = e; await store.add(rest); }
@@ -411,6 +413,7 @@ async function toggleDaily(type, kind, offset, btn) {
       toast(`${label} ${on}`, async () => {
         await store.remove(row.id);
         entries = entries.filter(e => e.id !== row.id);
+        baths = baths.filter(e => e.id !== row.id);
         render();
       });
     }
@@ -435,10 +438,23 @@ function washButtons(offset) {
   }).join('');
 }
 
+// How many days ago the baby was last washed (bath or shower), counted in calendar days.
+function washSince() {
+  const ids = new Set();
+  const all = [...entries.filter(isBath), ...baths].filter(e => !ids.has(e.id) && ids.add(e.id));
+  const last = all.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))[0];
+  if (!last) return 'Nog niet bijgehouden';
+  const t = new Date(last.occurred_at); t.setHours(0, 0, 0, 0);
+  const days = Math.round((startOfDay(0) - t) / DAY);
+  const when = days <= 0 ? 'vandaag' : days === 1 ? 'gisteren' : `${days} dagen geleden`;
+  return `Laatst gewassen: ${when} (${WASH[last.kind]?.toLowerCase() || 'wassen'})`;
+}
+
 function renderWash() {
   const el = $('#wash-today');
   const html = washButtons(0);
   if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+  $('#wash-last').textContent = washSince();
 }
 
 function renderActive() {
@@ -581,7 +597,7 @@ function toast(text, onUndo, sticky = false) {
 // ---------- data ----------
 async function refresh() {
   try {
-    [entries, weights, notes] = await Promise.all([store.list(), store.listWeights(), store.listNotes()]);
+    [entries, weights, notes, baths] = await Promise.all([store.list(), store.listWeights(), store.listNotes(), store.listBaths()]);
     if (isShared) {
       banner('');
       // Someone new joined and logged something: fetch the caregiver list again.
@@ -622,6 +638,7 @@ async function addEntry(entry) {
   entries = [row, ...entries.filter(e => e.id !== row.id)];
   if (isWeight(row)) weights = [row, ...weights.filter(e => e.id !== row.id)];
   if (isNote(row)) notes = [row, ...notes.filter(e => e.id !== row.id)];
+  if (isBath(row)) baths = [row, ...baths.filter(e => e.id !== row.id)];
   sortEntries();
   render();
   return row;
