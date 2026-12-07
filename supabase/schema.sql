@@ -75,6 +75,8 @@ create table if not exists public.entries (
   tags             text[]  not null default '{}',
   -- Weighings: whole grams.
   weight_g         integer check (weight_g is null or weight_g between 300 and 30000),
+  -- Superluier: it went wrong once more during the diaper change (just for fun).
+  super_diaper     boolean not null default false,
   -- Who logged it: the account, plus their name at that moment (kept if they leave).
   created_by_user uuid default auth.uid() references auth.users (id) on delete set null,
   created_by      text check (created_by is null or char_length(created_by) <= 40),
@@ -179,7 +181,7 @@ revoke insert on public.invites from anon, authenticated;
 grant  insert (token, space_id) on public.invites to authenticated;
 revoke update on public.entries from anon, authenticated;
 grant  update (kind, amount_ml, note, occurred_at, ended_at, left_sec, right_sec,
-                timer_side, timer_started_at, tags, weight_g) on public.entries to authenticated;
+                timer_side, timer_started_at, tags, weight_g, super_diaper) on public.entries to authenticated;
 
 do $$
 declare p record;
