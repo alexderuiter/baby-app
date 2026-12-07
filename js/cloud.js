@@ -138,12 +138,14 @@ export async function mySpaces(userId) {
     .select(`space_id, display_name, role, joined_at, spaces(${cols})`)
     .eq('user_id', userId)
     .order('joined_at');
-  let res = await query('name, birth_date, birth_time');
-  // Database not yet updated with migration 004 (no birth columns): carry on without them.
+  let res = await query('name, birth_date, birth_time, sex');
+  // Database not yet updated with migration 010 (no sex column) or 004 (no birth columns): carry on without them.
+  if (res.error && /sex/.test(res.error.message)) res = await query('name, birth_date, birth_time');
   if (res.error && /birth_/.test(res.error.message)) res = await query('name');
   return check(res).map(r => ({
     id: r.space_id, name: r.spaces?.name ?? '', myName: r.display_name, role: r.role,
     birthDate: r.spaces?.birth_date ?? null, birthTime: r.spaces?.birth_time?.slice(0, 5) ?? null,
+    sex: r.spaces?.sex ?? null,
   }));
 }
 
@@ -156,6 +158,17 @@ export async function setBirth(spaceId, birthDate, birthTime) {
   if (error) {
     throw new Error(/set_birth|schema cache|function/i.test(error.message)
       ? 'De database moet nog even bijgewerkt worden (migratie 004_birth.sql).'
+      : error.message);
+  }
+}
+
+// 'girl', 'boy' or null. Any caregiver may set it.
+export async function setSex(spaceId, sex) {
+  const db = await getClient();
+  const { error } = await db.rpc('set_sex', { space: spaceId, sex: sex || null });
+  if (error) {
+    throw new Error(/set_sex|schema cache|function/i.test(error.message)
+      ? 'De database moet nog even bijgewerkt worden (migratie 010_sex.sql).'
       : error.message);
   }
 }
