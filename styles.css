@@ -830,3 +830,9 @@ body { overflow-x: hidden; overflow-x: clip; }
 /* The tab bar may get a translateY from js/app.js (iPhone keyboard bug); keep it on its own layer
    so the correction does not flicker. */
 .tabbar { will-change: transform; }
+
+/* Keyboard open on iPhone (class set by js/app.js): the sheet sits right on the keyboard, so the
+   home-indicator padding is not needed and only takes room from the field you type in. */
+.sheet.kb-open { border-radius: 22px 22px 0 0; }
+.sheet.kb-open form { padding-bottom: 20px; }
+.sheet.kb-open .sheet-actions { margin-bottom: -20px; padding-bottom: 12px; }
