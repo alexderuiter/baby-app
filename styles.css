@@ -521,6 +521,9 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; ma
 
 .topbar, main { padding: 0 14px; }
 .topbar { padding-top: 14px; padding-bottom: 4px; gap: 12px; }
+/* Home screen app on iPhone: iOS blurs content near the status bar, so keep the
+   header a bit lower there to stay out of that blur when the page is at rest. */
+@media (display-mode: standalone) { .topbar { padding-top: 30px; } }
 .topbar .title { gap: 12px; }
 .topbar h1 { font-size: 1.4rem; font-weight: 800; letter-spacing: -.02em; }
 .age { font-size: .85rem; }
