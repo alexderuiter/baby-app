@@ -1873,6 +1873,38 @@ async function start() {
   if (!isShared && safeGet(NAME_KEY) === null) openSettings(true);
 }
 
+// iPhone Safari: after the keyboard closes (weight, note, settings...) or a sheet closes, Safari sometimes
+// leaves its layout viewport shorter than the screen. The fixed tab bar then hangs halfway up the page
+// until you scroll. Two fixes: nudge the scroll so Safari recalculates, and if a gap is still left,
+// move the bar down by exactly that gap (visualViewport tells the real visible height).
+const vv = window.visualViewport;
+function placeTabbar() {
+  const bar = $('#tabbar');
+  if (!bar || !vv) return;
+  // Keyboard open (a field has focus): leave the bar alone, it is hidden behind the keyboard anyway.
+  const typing = document.activeElement?.matches?.('input, textarea, select, [contenteditable]');
+  const gap = typing ? 0 : Math.round(vv.offsetTop + vv.height - window.innerHeight);
+  bar.style.transform = gap > 1 ? `translateY(${gap}px)` : '';
+}
+function nudgeViewport() {
+  setTimeout(() => {
+    if (document.activeElement?.matches?.('input, textarea, select')) return;
+    const y = window.scrollY;
+    window.scrollTo(window.scrollX, y + 1);
+    window.scrollTo(window.scrollX, y);
+    placeTabbar();
+  }, 60);
+  setTimeout(placeTabbar, 400);
+}
+if (vv) {
+  vv.addEventListener('resize', placeTabbar);
+  vv.addEventListener('scroll', placeTabbar);
+}
+document.addEventListener('focusout', nudgeViewport);
+document.addEventListener('close', nudgeViewport, true); // dialogs closing
+addEventListener('orientationchange', nudgeViewport);
+addEventListener('pageshow', nudgeViewport);
+
 start();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
