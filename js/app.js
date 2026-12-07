@@ -1,6 +1,7 @@
 import { openStore, isShared } from './store.js';
 import { localSpaceId, safeGet, safeSet, safeRemove } from './space.js';
 import { TimePicker, AmountStepper } from './pickers.js';
+import * as growth from './growth.js';
 
 const $ = sel => document.querySelector(sel);
 const NAME_KEY = 'babylog.name';
@@ -8,6 +9,7 @@ const BOTTLE_KEY = 'babylog.lastBottle';
 const INTERVAL_KEY = 'babylog.intervalHours';
 const MILK_KEY = 'babylog.lastMilk';
 const BIRTH_KEY = 'babylog.birth';
+const SEX_KEY = 'babylog.sex';
 const MIN = 60000;
 const HOUR = 60 * MIN;
 
@@ -237,6 +239,7 @@ function render() {
   renderVitamins();
   renderWash();
   renderWeight();
+  renderGrowth();
   renderDay();
 }
 
@@ -1271,7 +1274,197 @@ $('#weight-dialog').addEventListener('close', async () => {
       : `Niet opgeslagen: ${err.message}`);
   }
 });
-addEventListener('resize', () => { if (store) renderWeightChart(); });
+addEventListener('resize', () => { if (store) { renderWeightChart(); renderGrowthChart(); } });
+
+// ---------- growth curve ----------
+// Where the weighings fall on the Dutch weight-for-age chart of the consultatiebureau (TNO NL 2010),
+// with bands for -1..+1 SD (about 2 in 3 babies) and -2..+2 SD (95%). Needs birth date and sex.
+const MONTH = 30.4375; // days
+let growthRange = 'near';
+let growthPoints = [];
+let growthGeom = null;
+
+// 'girl' | 'boy' | null
+function sex() {
+  if (isShared) return me?.space.sex || null;
+  const v = safeGet(SEX_KEY);
+  return v === 'girl' || v === 'boy' ? v : null;
+}
+
+// Age in (fractional) days at a moment, counted from the birth date (and time, else midnight).
+function ageDays(iso) {
+  const b = birth();
+  if (!b?.date) return null;
+  const [y, m, d] = b.date.split('-').map(Number);
+  const [hh, mm] = (b.time || '00:00').split(':').map(Number);
+  return (new Date(iso) - new Date(y, m - 1, d, hh, mm)) / DAY;
+}
+
+function ageShort(days) {
+  const d = Math.max(0, Math.floor(days));
+  if (d < 14) return plural(d, 'dag', 'dagen');
+  if (d < 9 * 7) return `${Math.floor(d / 7)} weken`;
+  const months = Math.floor(d / MONTH);
+  return plural(months, 'maand', 'maanden');
+}
+
+const sdFmt = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+const sdText = z => `${sdFmt.format(Math.round(z * 10) / 10 || 0).replace('-', '−')} SD`;
+const pctile = z => {
+  const p = growth.percentile(z);
+  return p < 1 ? 'onder percentiel 1' : p > 99 ? 'boven percentiel 99' : `percentiel ${Math.round(p)}`;
+};
+
+// Weighings that fall inside the chart's age table, oldest first, with their SD score.
+function growthData() {
+  const sx = sex();
+  if (!sx || !birth()) return [];
+  return [...weights].reverse().map(e => {
+    const age = ageDays(e.occurred_at);
+    const lms = age == null ? null : growth.lmsAt(sx, age);
+    return { e, age, lms, z: lms ? growth.zOf(lms, e.weight_g / 1000) : null };
+  }).filter(p => p.age != null && p.age >= 0 && p.age <= growth.lastDay(sx));
+}
+
+function renderGrowth() {
+  const sx = sex();
+  const b = birth();
+  const ready = !!(sx && b);
+  const data = growthData();
+  const withZ = data.filter(p => p.z != null);
+  $('#growth-setup').hidden = ready;
+  $('#growth-range').hidden = !ready || !data.length;
+  $('#growth-legend').hidden = !ready || !data.length;
+  const who = sx === 'boy' ? 'jongens' : 'meisjes';
+  $('#growth-source').textContent = ready
+    ? `Lijnen uit het groeidiagram voor ${who} van TNO (NL 2010), hetzelfde als bij het consultatiebureau. Alleen ter indicatie: het consultatiebureau kijkt ook naar lengte en naar het verloop over langere tijd.`
+    : '';
+  let summary;
+  if (!ready) {
+    const missing = [!b && 'de geboortedatum', !sx && 'of het een meisje of jongen is'].filter(Boolean).join(' en ');
+    summary = `Vul bij Instellingen ${missing} in. Dan zie je hier waar het gewicht valt op de groeicurve van het consultatiebureau.`;
+  } else if (!data.length) {
+    summary = weights.length ? 'Er zijn nog geen wegingen na de geboortedatum.' : 'Vul een gewicht in, dan zie je hier waar het valt op de groeicurve.';
+  } else {
+    const last = data.at(-1);
+    if (last.z == null) {
+      summary = `De groeicurve begint bij ${sx === 'boy' ? '2 weken' : '1 week'}. In de eerste dagen vallen baby's vaak eerst wat af, daarna zie je hier waar het gewicht valt.`;
+    } else {
+      const avg = Math.round(last.lms.M * 1000);
+      summary = `<b>Rond ${pctile(last.z)}</b> (${sdText(last.z)}) bij de laatste weging, op ${ageShort(last.age)}. Gemiddeld voor die leeftijd: ${grams(Math.round(avg / 10) * 10)}.`;
+      const prev = withZ.at(-2);
+      if (prev && prev !== last) {
+        const dz = last.z - prev.z;
+        summary += Math.abs(dz) < 0.25
+          ? ` Sinds ${shortDate.format(new Date(prev.e.occurred_at))} blijft het ongeveer op dezelfde lijn.`
+          : ` Sinds ${shortDate.format(new Date(prev.e.occurred_at))} iets ${dz > 0 ? 'omhoog' : 'omlaag'} op de curve (van ${sdText(prev.z)}).`;
+      }
+    }
+  }
+  $('#growth-summary').innerHTML = summary;
+  for (const btn of $('#growth-range').querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn.dataset.range === growthRange));
+  renderGrowthChart();
+}
+
+function renderGrowthChart() {
+  const wrap = $('#growth-chart');
+  const sx = sex();
+  const data = growthData();
+  wrap.hidden = !data.length;
+  if (!data.length) { growthPoints = []; growthGeom = null; wrap.innerHTML = ''; wrap.dataset.html = ''; return; }
+  const lastAge = data.at(-1).age;
+  const maxDay = growth.lastDay(sx);
+  const xMax = Math.min(maxDay, growthRange === 'all'
+    ? Math.max(15 * MONTH, lastAge + 14)
+    : Math.ceil(Math.max(2 * MONTH, lastAge + Math.max(14, lastAge * 0.3)) / (MONTH / 2)) * (MONTH / 2));
+  const W = Math.max(240, Math.round(wrap.clientWidth || 320));
+  const H = 200;
+  const pad = { l: 34, r: 12, t: 24, b: 24 };
+  const x = d => pad.l + (d / xMax) * (W - pad.l - pad.r);
+
+  // Band lines, sampled along the age axis.
+  const ZS = [-2, -1, 0, 1, 2];
+  const samples = [];
+  const first = growth.firstDay(sx);
+  for (let i = 0; i <= 80; i++) {
+    const d = first + ((xMax - first) * i) / 80;
+    const lms = growth.lmsAt(sx, d);
+    if (lms) samples.push({ d, kg: ZS.map(z => growth.kgAt(lms, z)) });
+  }
+  const kgs = [...samples.flatMap(s => [s.kg[0], s.kg[4]]), ...data.filter(p => p.age <= xMax).map(p => p.e.weight_g / 1000)];
+  const span = Math.max(...kgs) - Math.min(...kgs);
+  const step = span > 6 ? 2 : span > 2.5 ? 1 : 0.5;
+  const lo = Math.max(0, Math.floor(Math.min(...kgs) / step) * step);
+  const hi = Math.ceil(Math.max(...kgs) / step) * step;
+  const y = kg => pad.t + (1 - (kg - lo) / (hi - lo)) * (H - pad.t - pad.b);
+  const pts = arr => arr.map(([d, kg]) => `${x(d).toFixed(1)},${y(kg).toFixed(1)}`).join(' ');
+  const band = (a, b) => pts([...samples.map(s => [s.d, s.kg[a]]), ...samples.slice().reverse().map(s => [s.d, s.kg[b]])]);
+
+  let grid = '';
+  for (let kg = lo; kg <= hi + 1e-9; kg += step) {
+    grid += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(kg)}" y2="${y(kg)}"/>`;
+    grid += `<text class="axis" x="${pad.l - 6}" y="${y(kg) + 4}" text-anchor="end">${kgFmt.format(kg).replace(/0+$/, '').replace(/,$/, '')}</text>`;
+  }
+  // Age ticks: weeks while young, months later.
+  let ticks = '';
+  const monthsShown = xMax / MONTH;
+  if (monthsShown < 2.6) {
+    for (let w = 0; w * 7 <= xMax; w += 2) {
+      ticks += `<text class="axis" x="${x(w * 7)}" y="${H - 6}" text-anchor="${w ? 'middle' : 'start'}">${w ? `${w} wk` : '0'}</text>`;
+    }
+  } else {
+    const every = monthsShown > 8 ? 3 : monthsShown > 4 ? 2 : 1;
+    for (let mo = 0; mo * MONTH <= xMax + 1; mo += every) {
+      ticks += `<line class="grid faint" x1="${x(mo * MONTH)}" x2="${x(mo * MONTH)}" y1="${pad.t}" y2="${H - pad.b}"/>`;
+      ticks += `<text class="axis" x="${x(mo * MONTH)}" y="${H - 6}" text-anchor="${mo ? 'middle' : 'start'}">${mo ? `${mo} mnd` : '0'}</text>`;
+    }
+  }
+  const unit = `<text class="axis unit" x="${pad.l - 6}" y="11" text-anchor="end">kg</text>`;
+  const bands = `<polygon class="band in2" points="${band(0, 4)}"/><polygon class="band in1" points="${band(1, 3)}"/>`
+    + `<polyline class="median" points="${pts(samples.map(s => [s.d, s.kg[2]]))}"/>`;
+
+  const shown = data.filter(p => p.age <= xMax);
+  growthPoints = shown.map(p => ({ ...p, x: x(p.age), y: y(p.e.weight_g / 1000) }));
+  growthGeom = { H, pad };
+  const line = growthPoints.length > 1 ? `<polyline class="line" points="${growthPoints.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>` : '';
+  const dots = growthPoints.map(p => `<circle class="pt" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/>`).join('');
+  const html = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Groeicurve gewicht naar leeftijd met ${growthPoints.length} wegingen">
+    ${bands}${grid}${ticks}${unit}${line}${dots}<g id="growth-pick"></g></svg><p class="weight-tip" id="growth-tip"></p>`;
+  if (wrap.dataset.html !== html) {
+    wrap.dataset.html = html;
+    wrap.innerHTML = html;
+    showGrowthPoint(growthPoints.length - 1);
+  }
+}
+
+function showGrowthPoint(i) {
+  const p = growthPoints[i];
+  if (!p || !growthGeom) return;
+  const { H, pad } = growthGeom;
+  $('#growth-pick').innerHTML = `<line class="cross" x1="${p.x}" x2="${p.x}" y1="${pad.t}" y2="${H - pad.b}"/><circle class="pt on" cx="${p.x}" cy="${p.y}" r="5.5"/>`;
+  $('#growth-tip').textContent = `${grams(p.e.weight_g)} op ${ageShort(p.age)}`
+    + (p.z != null ? ` · ${pctile(p.z)} (${sdText(p.z)})` : '');
+}
+
+function pickGrowthPoint(ev) {
+  if (!growthPoints.length || (ev.type === 'pointermove' && !ev.buttons && ev.pointerType !== 'mouse')) return;
+  const svg = $('#growth-chart svg');
+  if (!svg) return;
+  const r = svg.getBoundingClientRect();
+  const px = ((ev.clientX - r.left) / r.width) * svg.viewBox.baseVal.width;
+  let best = 0;
+  growthPoints.forEach((p, i) => { if (Math.abs(p.x - px) < Math.abs(growthPoints[best].x - px)) best = i; });
+  showGrowthPoint(best);
+}
+
+for (const type of ['pointerdown', 'pointermove']) $('#growth-chart').addEventListener(type, pickGrowthPoint);
+$('#growth-range').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-range]');
+  if (!btn) return;
+  growthRange = btn.dataset.range;
+  renderGrowth();
+});
+$('#growth-setup').addEventListener('click', () => openSettings());
 
 // ---------- daily note ----------
 // One free-text note per day (type 'note', kind 'day', at 12:00 of that day) with a few tags.
@@ -1454,6 +1647,7 @@ function openSettings(firstRun = false) {
   $('#settings-birth-date').value = b?.date || '';
   $('#settings-birth-time').value = b?.time || '';
   $('#settings-birth-date').max = localDate(new Date());
+  setSexButtons(sex());
   $('#share-block').hidden = !isShared;
   $('#local-note').hidden = isShared;
   if (isShared) {
@@ -1491,12 +1685,38 @@ async function saveBirth() {
   }
 }
 
+function setSexButtons(value) {
+  for (const btn of $('#settings-sex').querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn.dataset.sex === value));
+}
+$('#settings-sex').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-sex]');
+  if (!btn) return;
+  // Tap the chosen one again to clear it.
+  setSexButtons(btn.getAttribute('aria-pressed') === 'true' ? null : btn.dataset.sex);
+});
+
+async function saveSex() {
+  const value = $('#settings-sex [aria-pressed="true"]')?.dataset.sex || null;
+  if (value === sex()) return;
+  if (!isShared) {
+    if (value) safeSet(SEX_KEY, value); else safeRemove(SEX_KEY);
+    return;
+  }
+  try {
+    await cloud.setSex(me.space.id, value);
+    me.space.sex = value;
+  } catch (err) {
+    console.error(err);
+    toast(`Meisje/jongen niet opgeslagen: ${err.message}`);
+  }
+}
+
 // Pick up changes another caregiver made to the log itself (like the birth date).
 async function refreshSpace() {
   if (!isShared || !me) return;
   try {
     const fresh = (await cloud.mySpaces(me.user.id)).find(s => s.id === me.space.id);
-    if (fresh) { Object.assign(me.space, fresh); renderAge(); }
+    if (fresh) { Object.assign(me.space, fresh); renderAge(); renderGrowth(); }
   } catch (err) { console.warn(err); }
 }
 
@@ -1505,6 +1725,7 @@ $('#settings-dialog').addEventListener('close', async () => {
   if (hours >= 1 && hours <= 8) safeSet(INTERVAL_KEY, String(hours));
   const name = $('#settings-name').value.trim();
   await saveBirth();
+  await saveSex();
   if (!isShared) { safeSet(NAME_KEY, name); render(); return; }
   render();
   if (!name || name === me.space.myName) return;
