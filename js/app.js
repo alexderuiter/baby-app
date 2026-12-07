@@ -1937,6 +1937,69 @@ if (vv) {
   vv.addEventListener('resize', placeTabbar);
   vv.addEventListener('scroll', placeTabbar);
 }
+
+// iPhone Safari: the keyboard does not shrink the page, it only covers it. An open sheet stays anchored to the
+// bottom of the screen, so the field you type in (luier-notitie, dagnotitie, gewicht...) ended up behind the
+// keyboard. While the keyboard is up, the sheet sits on top of it and is only as tall as the visible part,
+// and the focused field is scrolled into view inside the sheet. Fields on the page itself get the same check.
+const isField = el => el?.matches?.('input:not([type="hidden"]), textarea, select, [contenteditable]');
+let fitFrame = 0;
+function keyboardHeight() {
+  if (!vv) return 0;
+  const kb = Math.round(window.innerHeight - vv.offsetTop - vv.height);
+  return kb > 60 ? kb : 0; // ignore small differences from the Safari toolbars
+}
+function fitToKeyboard() {
+  cancelAnimationFrame(fitFrame);
+  fitFrame = requestAnimationFrame(() => {
+    const dlg = document.querySelector('dialog.sheet[open]');
+    const el = document.activeElement;
+    const kb = isField(el) ? keyboardHeight() : 0;
+    if (dlg) {
+      dlg.classList.toggle('kb-open', kb > 0);
+      dlg.style.marginBottom = kb ? `${kb}px` : '';
+      dlg.style.maxHeight = kb ? `${Math.round(vv.height) - 8}px` : '';
+      if (isField(el) && dlg.contains(el)) {
+        requestAnimationFrame(() => revealInSheet(dlg, el));
+      }
+    } else if (isField(el) && vv) {
+      revealOnPage(el);
+    }
+  });
+}
+function revealInSheet(dlg, el) {
+  const box = dlg.getBoundingClientRect();
+  const actions = dlg.querySelector('.sheet-actions');
+  const bottomEdge = box.bottom - (actions ? actions.offsetHeight : 0) - 12;
+  const topEdge = box.top + 12;
+  // A label just above the field gives context; keep it in view when there is room.
+  const label = el.closest('.field, label');
+  const r = el.getBoundingClientRect();
+  const top = label && r.bottom - label.getBoundingClientRect().top < bottomEdge - topEdge
+    ? label.getBoundingClientRect().top : r.top;
+  if (r.bottom > bottomEdge) dlg.scrollTop += Math.min(r.bottom - bottomEdge, top - topEdge);
+  else if (top < topEdge) dlg.scrollTop -= topEdge - top;
+}
+function revealOnPage(el) {
+  const r = el.getBoundingClientRect();
+  const visTop = vv.offsetTop + 12;
+  const visBottom = vv.offsetTop + vv.height - 12;
+  if (r.bottom > visBottom) window.scrollBy(0, Math.min(r.bottom - visBottom, r.top - visTop));
+  else if (r.top < visTop) window.scrollBy(0, r.top - visTop);
+}
+if (vv) {
+  vv.addEventListener('resize', fitToKeyboard);
+  vv.addEventListener('scroll', fitToKeyboard);
+}
+document.addEventListener('focusin', e => { if (isField(e.target)) { fitToKeyboard(); setTimeout(fitToKeyboard, 350); } });
+document.addEventListener('focusout', () => setTimeout(fitToKeyboard, 50));
+document.addEventListener('close', e => {
+  if (!e.target.matches?.('dialog.sheet')) return;
+  e.target.classList.remove('kb-open');
+  e.target.style.marginBottom = e.target.style.maxHeight = '';
+}, true);
+// Typing in a long note: keep the line you are on in view.
+document.addEventListener('input', e => { if (e.target.matches?.('textarea')) fitToKeyboard(); });
 document.addEventListener('focusout', nudgeViewport);
 document.addEventListener('close', nudgeViewport, true); // dialogs closing
 addEventListener('orientationchange', nudgeViewport);
