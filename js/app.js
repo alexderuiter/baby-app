@@ -117,6 +117,9 @@ function sideSeconds(e, side) {
 // Inline SVG icon from the sprite in index.html.
 const icon = name => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
+// Superluier: a diaper change where the baby peed or pooped again while being changed.
+const isSuper = e => e.type === 'diaper' && !!e.super_diaper;
+
 function describe(e) {
   if (isWeight(e)) return `Gewicht · ${grams(e.weight_g)}`;
   if (isSession(e)) {
@@ -271,7 +274,7 @@ function renderStatus() {
   const diaper = entries.find(e => e.type === 'diaper');
   $('#last-diaper-ago').textContent = diaper ? ago(diaper.occurred_at) : '–';
   $('#last-diaper-detail').textContent = diaper
-    ? `${describe(diaper)} om ${fmtTime(diaper.occurred_at)}`
+    ? `${describe(diaper)}${isSuper(diaper) ? ' · superluier' : ''} om ${fmtTime(diaper.occurred_at)}`
     : 'Nog niets gelogd';
 }
 
@@ -527,6 +530,7 @@ function renderDay() {
     stat(wet, 'nat'),
     stat(dirty, 'poep'),
     mlSplit,
+    superStat(list),
   ].join('') : '';
 
   // 24-hour bar: blocks for feeds, ticks for diapers.
@@ -539,7 +543,7 @@ function renderDay() {
       const left = pct(e.occurred_at);
       bar += `<span class="blk" style="left:${left}%;width:${Math.max(0.8, pct(end) - left)}%"></span>`;
     } else if (e.type === 'diaper') {
-      bar += `<span class="tick ${e.kind}" style="left:${pct(e.occurred_at)}%"></span>`;
+      bar += `<span class="tick ${e.kind}${isSuper(e) ? ' super' : ''}" style="left:${pct(e.occurred_at)}%"></span>`;
     }
   }
   if (dayOffset === 0) bar += `<span class="now" style="left:${pct(now)}%"></span>`;
@@ -566,10 +570,11 @@ function renderDay() {
       e.note,
       nameFor(e) ? `door ${nameFor(e)}` : '',
     ].filter(Boolean).join(' · ');
-    return `<li><button class="entry ${e.type}" data-id="${escapeHtml(e.id)}">
+    const pill = isSuper(e) ? `<span class="super-pill">${icon('zap')}Superluier</span> ` : '';
+    return `<li><button class="entry ${e.type}${isSuper(e) ? ' super' : ''}" data-id="${escapeHtml(e.id)}">
       <span class="time">${time}</span>
       <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
-      <span class="what">${escapeHtml(describe(e))}${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span>
+      <span class="what">${escapeHtml(describe(e))}${sub || pill ? `<small>${pill}${escapeHtml(sub)}</small>` : ''}</span>
       <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isAlcohol(e) ? 'glas' : 'luier'}">${gap}</span>
     </button></li>`;
   }).join('');
@@ -582,14 +587,27 @@ function banner(text, isError = false) {
   el.classList.toggle('error', isError);
 }
 
+// "2 superluiers vandaag" in the day overview, only on days that had one.
+function superStat(list) {
+  const n = list.filter(isSuper).length;
+  if (!n) return '';
+  const day = dayOffset === 0 ? 'vandaag' : 'deze dag';
+  return `<div class="stat wide super-stat">${icon('zap')}<span><b>${n} ${n === 1 ? 'superluier' : 'superluiers'}</b> ${day}</span></div>`;
+}
+
 // sticky: stays until replaced (used while a save is still on its way).
-function toast(text, onUndo, sticky = false) {
+// onSuper: shows a "Superluier" button (only right after logging a diaper).
+function toast(text, onUndo, sticky = false, onSuper = null) {
   clearTimeout(undoTimer);
   if (sticky) $('#toast').dataset.sticky = '1'; else delete $('#toast').dataset.sticky;
   $('#toast-text').textContent = text;
   const undo = $('#toast-undo');
   undo.hidden = !onUndo;
   undo.onclick = async () => { $('#toast').hidden = true; await onUndo?.(); };
+  const sup = $('#toast-super');
+  sup.hidden = !onSuper;
+  undo.textContent = onSuper ? 'Ongedaan' : 'Ongedaan maken';
+  sup.onclick = async () => { $('#toast').hidden = true; await onSuper?.(); };
   $('#toast').hidden = false;
   if (!sticky) undoTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
 }
@@ -767,12 +785,26 @@ async function logDiaper(kind, btn) {
   diaperBusy.add(kind);
   try {
     const row = await addEntry({ type: 'diaper', kind });
-    toast(`Gelogd: ${describe(row)}`, async () => {
+    toast('Gelogd', async () => {
       await store.remove(row.id);
       entries = entries.filter(e => e.id !== row.id);
       render();
-    });
+    }, false, () => markSuper(row.id, true));
   } catch (err) { fail(err); } finally { diaperBusy.delete(kind); }
+}
+
+async function markSuper(id, on) {
+  try {
+    await patchEntry(id, { super_diaper: on });
+    toast(on ? 'Superluier gelogd' : 'Opgeslagen', on ? () => markSuper(id, false) : null);
+  } catch (err) { failSuper(err); }
+}
+// Before migration 009 the column doesn't exist yet.
+function failSuper(err) {
+  console.error(err);
+  toast(/super_diaper/.test(err.message)
+    ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor de superluier.'
+    : `Niet opgeslagen: ${err.message}`);
 }
 
 // ---------- feeding session ----------
@@ -992,6 +1024,8 @@ function openEntry(id) {
   editing = e;
   $('#edit-title').textContent = e.type === 'diaper' ? 'Luier aanpassen' : describe(e);
   $('#edit-kind').hidden = e.type !== 'diaper';
+  $('#edit-super').hidden = e.type !== 'diaper';
+  $('#edit-super-switch').checked = isSuper(e);
   setEditKind(e.kind);
   editPicker.set(e.occurred_at);
   $('#edit-amount-field').hidden = e.kind !== 'bottle';
@@ -1016,11 +1050,14 @@ $('#edit-dialog').addEventListener('close', async () => {
       };
       const kind = $('#edit-kind [aria-pressed="true"]')?.dataset.kind;
       if (entry.type === 'diaper' && kind && kind !== entry.kind) patch.kind = kind;
+      const sup = $('#edit-super-switch').checked;
+      if (entry.type === 'diaper' && sup !== isSuper(entry)) patch.super_diaper = sup;
       if (entry.kind === 'bottle') patch.amount_ml = Math.round(Number($('#edit-amount').value)) || null;
       await patchEntry(entry.id, patch);
-      toast(patch.kind ? `Opgeslagen: ${describe({ ...entry, ...patch })}` : 'Opgeslagen');
+      toast(patch.super_diaper ? 'Superluier gelogd'
+        : patch.kind ? `Opgeslagen: ${describe({ ...entry, ...patch })}` : 'Opgeslagen');
     }
-  } catch (err) { fail(err); }
+  } catch (err) { failSuper(err); }
 });
 
 // ---------- weight ----------

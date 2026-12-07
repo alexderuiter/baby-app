@@ -44,6 +44,7 @@
     <symbol id="i-sticky-note" viewBox="0 0 24 24"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
     <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
     <symbol id="i-trending-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
@@ -336,6 +337,7 @@
 
   <div id="toast" class="toast" role="status" hidden>
     <span id="toast-text"></span>
+    <button id="toast-super" class="toast-super" hidden><svg class="i" aria-hidden="true"><use href="#i-zap"/></svg>Superluier</button>
     <button id="toast-undo" class="link-btn">Ongedaan maken</button>
   </div>
 
@@ -390,6 +392,11 @@
         <button type="button" data-kind="dirty"><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg>Poep</button>
         <button type="button" data-kind="both"><span class="pair"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg></span>Beide</button>
       </div>
+      <label class="super-toggle" id="edit-super">
+        <span class="super-ic"><svg class="i" aria-hidden="true"><use href="#i-zap"/></svg></span>
+        <span class="t"><b>Superluier</b><small>Tijdens het verschonen ging het nog een keer mis</small></span>
+        <input type="checkbox" role="switch" id="edit-super-switch"><span class="sw" aria-hidden="true"></span>
+      </label>
       <div id="edit-time"></div>
       <label class="field" id="edit-amount-field">Hoeveelheid (ml)
         <input type="number" id="edit-amount" inputmode="numeric" min="1" max="999">
