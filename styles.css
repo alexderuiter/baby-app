@@ -831,6 +831,39 @@ body { overflow-x: hidden; overflow-x: clip; }
    so the correction does not flicker. */
 .tabbar { will-change: transform; }
 
+/* Superluier: a diaper change where it went wrong once more during changing. */
+:root { --super: #B4621B; --super-soft: #FCEBDC; }
+@media (prefers-color-scheme: dark) { :root { --super: #F2A36A; --super-soft: #33251A; } }
+.super-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--super-soft); color: var(--super); flex: none; }
+.super-ic .i { width: 19px; height: 19px; }
+.super-toggle { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 18px; padding: 12px 14px; margin: 4px 0 12px; background: var(--bg); position: relative; cursor: pointer; }
+.super-toggle[hidden] { display: none; }
+.super-toggle .t { flex: 1; min-width: 0; }
+.super-toggle b { display: block; font-size: 1rem; }
+.super-toggle small { display: block; color: var(--muted); font-size: .82rem; font-weight: 400; }
+.super-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.super-toggle .sw { width: 50px; height: 30px; border-radius: 999px; background: var(--surface-2); position: relative; flex: none; transition: background .2s; }
+.super-toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: left .2s; }
+.super-toggle input:checked + .sw { background: var(--super); }
+.super-toggle input:checked + .sw::after { left: 23px; }
+.super-toggle input:focus-visible + .sw { outline: 2px solid var(--super); outline-offset: 2px; }
+.super-pill { display: inline-flex; align-items: center; gap: 4px; background: var(--super-soft); color: var(--super); border-radius: 999px; padding: 2px 9px 2px 7px; font-size: .75rem; font-weight: 700; margin-right: 2px; vertical-align: 1px; white-space: nowrap; }
+.super-pill .i { width: 12px; height: 12px; }
+.entry.super { border-color: color-mix(in srgb, var(--super) 45%, var(--border)); }
+.entry.super .dot { position: relative; }
+.entry.super .dot::after { content: ""; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--super); border: 2px solid var(--surface); }
+.entry.super .what small { white-space: normal; }
+.super-stat { display: flex; gap: 8px; align-items: center; background: var(--super-soft); border-color: transparent; }
+.super-stat > .i { width: 16px; height: 16px; color: var(--super); flex: none; }
+.super-stat span { color: var(--text); }
+.super-stat b { color: var(--super) !important; }
+.day-bar .tick.super::before { content: ""; position: absolute; left: 50%; top: -5px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--super); border: 2px solid var(--surface); }
+.toast-super { display: inline-flex; align-items: center; gap: 6px; background: var(--super-soft); color: var(--super); border: 0; border-radius: 999px; padding: 7px 12px; font: inherit; font-weight: 700; font-size: .9rem; flex: none; }
+.toast-super[hidden] { display: none; }
+.toast-super .i { width: 15px; height: 15px; }
+.toast:has(.toast-super:not([hidden])) { gap: 8px; padding-left: 16px; }
+.toast:has(.toast-super:not([hidden])) #toast-text { min-width: 0; flex: 1; }
+.toast:has(.toast-super:not([hidden])) .link-btn { flex: none; padding: 6px 4px; }
 /* Keyboard open on iPhone (class set by js/app.js): the sheet sits right on the keyboard, so the
    home-indicator padding is not needed and only takes room from the field you type in. */
 .sheet.kb-open { border-radius: 22px 22px 0 0; }
