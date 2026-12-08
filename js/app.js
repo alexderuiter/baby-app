@@ -347,7 +347,7 @@ function showTab(name) {
     if (t.dataset.tab === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   }
   try { sessionStorage.setItem(TAB_KEY, name); } catch { /* private mode */ }
-  scrollTo({ top: 0 });
+  $('#scroller')?.scrollTo({ top: 0 });
 }
 
 // ---------- vitamins ----------
@@ -2131,33 +2131,21 @@ async function start() {
   if (!isShared && safeGet(NAME_KEY) === null) openSettings(true);
 }
 
-// iPhone Safari: after the keyboard closes (weight, note, settings...) or a sheet closes, Safari sometimes
-// leaves its layout viewport shorter than the screen. The fixed tab bar then hangs halfway up the page
-// until you scroll. Two fixes: nudge the scroll so Safari recalculates, and if a gap is still left,
-// move the bar down by exactly that gap (visualViewport tells the real visible height).
+// iPhone Safari: the tab bar used to be position: fixed, and Safari sometimes left it halfway up the screen
+// (after the keyboard closed, after a sheet closed, while scrolling). Now the page itself never scrolls:
+// only #scroller does, and the tab bar is a normal block below it (see "App shell" in styles.css).
+// If Safari still scrolls the whole page (it does that to show a focused field), put it back once nobody types.
 const vv = window.visualViewport;
-function placeTabbar() {
-  const bar = $('#tabbar');
-  if (!bar || !vv) return;
-  // Keyboard open (a field has focus): leave the bar alone, it is hidden behind the keyboard anyway.
-  const typing = document.activeElement?.matches?.('input, textarea, select, [contenteditable]');
-  const gap = typing ? 0 : Math.round(vv.offsetTop + vv.height - window.innerHeight);
-  bar.style.transform = gap > 1 ? `translateY(${gap}px)` : '';
+const scroller = $('#scroller');
+function resetPageScroll() {
+  if (isField(document.activeElement)) return;
+  if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
 }
-function nudgeViewport() {
-  setTimeout(() => {
-    if (document.activeElement?.matches?.('input, textarea, select')) return;
-    const y = window.scrollY;
-    window.scrollTo(window.scrollX, y + 1);
-    window.scrollTo(window.scrollX, y);
-    placeTabbar();
-  }, 60);
-  setTimeout(placeTabbar, 400);
-}
-if (vv) {
-  vv.addEventListener('resize', placeTabbar);
-  vv.addEventListener('scroll', placeTabbar);
-}
+addEventListener('scroll', () => setTimeout(resetPageScroll, 100), { passive: true });
+document.addEventListener('focusout', () => setTimeout(resetPageScroll, 80));
+document.addEventListener('close', () => setTimeout(resetPageScroll, 80), true); // dialogs closing
+addEventListener('pageshow', resetPageScroll);
+addEventListener('orientationchange', () => setTimeout(resetPageScroll, 300));
 
 // iPhone Safari: the keyboard does not shrink the page, it only covers it. An open sheet stays anchored to the
 // bottom of the screen, so the field you type in (luier-notitie, dagnotitie, gewicht...) ended up behind the
@@ -2205,8 +2193,8 @@ function revealOnPage(el) {
   const r = el.getBoundingClientRect();
   const visTop = vv.offsetTop + 12;
   const visBottom = vv.offsetTop + vv.height - 12;
-  if (r.bottom > visBottom) window.scrollBy(0, Math.min(r.bottom - visBottom, r.top - visTop));
-  else if (r.top < visTop) window.scrollBy(0, r.top - visTop);
+  if (r.bottom > visBottom) scroller.scrollBy(0, Math.min(r.bottom - visBottom, r.top - visTop));
+  else if (r.top < visTop) scroller.scrollBy(0, r.top - visTop);
 }
 if (vv) {
   vv.addEventListener('resize', fitToKeyboard);
@@ -2221,10 +2209,6 @@ document.addEventListener('close', e => {
 }, true);
 // Typing in a long note: keep the line you are on in view.
 document.addEventListener('input', e => { if (e.target.matches?.('textarea')) fitToKeyboard(); });
-document.addEventListener('focusout', nudgeViewport);
-document.addEventListener('close', nudgeViewport, true); // dialogs closing
-addEventListener('orientationchange', nudgeViewport);
-addEventListener('pageshow', nudgeViewport);
 
 start();
 

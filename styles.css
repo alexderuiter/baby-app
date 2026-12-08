@@ -827,10 +827,6 @@ body { overflow-x: hidden; overflow-x: clip; }
 .entry.alcohol .dot { background: var(--alc-soft); color: var(--alc); }
 .alc-info a { color: var(--text); font-weight: 700; }
 
-/* The tab bar may get a translateY from js/app.js (iPhone keyboard bug); keep it on its own layer
-   so the correction does not flicker. */
-.tabbar { will-change: transform; }
-
 /* Superluier: a diaper change where it went wrong once more during changing. */
 :root { --super: #B4621B; --super-soft: #FCEBDC; }
 @media (prefers-color-scheme: dark) { :root { --super: #F2A36A; --super-soft: #33251A; } }
@@ -897,3 +893,19 @@ body { overflow-x: hidden; overflow-x: clip; }
   .growth-legend .sw.in2 { opacity: .18; }
   .growth-legend .sw.in1 { opacity: .32; }
 }
+
+/* App shell (Dec 2026): the page itself never scrolls. Only #scroller scrolls, and the tab bar is an
+   ordinary block underneath it instead of position: fixed. iPhone Safari kept leaving the fixed bar
+   halfway up the screen (after the keyboard, after closing a sheet, while scrolling); a bar that is
+   part of the layout cannot drift. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  display: flex; flex-direction: column;
+  padding-bottom: 0; /* the tab bar keeps clear of the home indicator itself */
+}
+.scroller {
+  flex: 1 1 auto; min-height: 0; width: 100%;
+  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+}
+.tabbar { position: relative; flex: none; left: auto; right: auto; bottom: auto; }
+main { padding-bottom: 28px; }
