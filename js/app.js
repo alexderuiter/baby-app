@@ -1819,7 +1819,7 @@ $('#make-invite').addEventListener('click', async () => {
 $('#copy-invite').addEventListener('click', async () => {
   const link = $('#invite-link').value;
   try {
-    if (navigator.share) await navigator.share({ title: 'Hello You', text: `Doe mee met het logboek van ${me.space.name}`, url: link });
+    if (navigator.share) await navigator.share({ title: 'Baby Log', text: `Doe mee met het logboek van ${me.space.name}`, url: link });
     else { await navigator.clipboard.writeText(link); $('#copy-invite').textContent = 'Gekopieerd'; }
   } catch {
     $('#invite-link').select();

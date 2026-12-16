@@ -1,6 +1,6 @@
 {
-  "name": "Hello You",
-  "short_name": "Hello You",
+  "name": "Baby Log",
+  "short_name": "Baby Log",
   "description": "Houd samen voedingen en luiers bij.",
   "start_url": "./",
   "scope": "./",

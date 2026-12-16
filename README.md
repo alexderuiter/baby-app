@@ -1,4 +1,4 @@
-# Hello You
+# Baby Log
 
 A small installable web app (PWA) for logging a baby's feeds and diapers together with other caregivers.
 
