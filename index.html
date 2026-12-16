@@ -153,6 +153,7 @@
         <p class="next" id="next-feed"></p>
         <div id="feed-idle">
           <button class="btn-ink" id="start-feed"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Voeding starten</button>
+          <button class="secondary resume-btn" id="resume-feed" hidden><svg class="i" aria-hidden="true"><use href="#i-history"/></svg><span id="resume-feed-text">Verder met vorige voeding</span></button>
           <button class="link-btn subtle" id="add-past-feed"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg>Eerdere voeding invoeren</button>
         </div>
       </article>
@@ -160,7 +161,7 @@
       <div id="feed-active" class="widget session-card" hidden>
         <div class="session-head">
           <div>
-            <strong>Voeding bezig</strong>
+            <strong id="session-state">Voeding bezig</strong>
             <span class="muted" id="session-since"></span>
           </div>
           <button class="pill-btn" id="session-edit">Aanpassen</button>
@@ -370,6 +371,7 @@
         <div id="s-end"></div>
       </div>
       <p class="muted small" id="s-duration"></p>
+      <div class="bouts" id="s-bouts" hidden></div>
       <div class="grid-2">
         <label class="field">Links (min)
           <input type="number" id="s-left" inputmode="numeric" min="0" max="600" placeholder="0">
@@ -394,6 +396,7 @@
       <label class="field">Notitie
         <input type="text" id="s-note" maxlength="500" placeholder="Optioneel">
       </label>
+      <button value="resume" formnovalidate class="link-btn subtle resume-link" id="s-resume" hidden><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Toch nog verder voeden? Heropen deze voeding</button>
       <div class="sheet-actions">
         <button value="delete" formnovalidate class="danger" id="s-delete">Verwijderen</button>
         <span class="spacer"></span>

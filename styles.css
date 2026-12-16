@@ -597,6 +597,9 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 .btn-ink:active { transform: scale(.98); }
 .btn-ink .i { width: 16px; height: 16px; fill: currentColor; }
 #feed-idle .link-btn.subtle { justify-self: center; }
+.resume-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-top: 8px; font-weight: 700; }
+.resume-btn .i { width: 16px; height: 16px; }
+.resume-link { justify-self: start; margin: 4px 0 0; }
 
 .diaper-widget { display: flex; align-items: center; gap: 12px; }
 .diaper-info { flex: 1; min-width: 0; }
@@ -909,3 +912,7 @@ body {
 }
 .tabbar { position: relative; flex: none; left: auto; right: auto; bottom: auto; }
 main { padding-bottom: 28px; }
+.bouts { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; font-size: .9rem; }
+.bouts-head { margin: 0 0 6px; font-weight: 700; }
+.bouts ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bouts li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) auto; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }

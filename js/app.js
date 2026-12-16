@@ -229,6 +229,38 @@ function renderAge() {
 const activeSession = () => entries.find(isRunning);
 const lastFeed = () => entries.find(e => e.type === 'feed');
 
+// Reopening a finished feed (baby wanted more a bit later): the session runs again and the
+// breast timers continue from their totals. The old end and times are kept in a tag
+// "reopen|<end>|<left>|<right>" so "Toch klaar" can put them back, also on the other phone.
+const RESUME_WINDOW = 60 * MIN; // the shortcut on the feed card shows this long after the end
+const REOPEN = 'reopen|';
+const reopenInfo = e => {
+  const t = (e?.tags || []).find(x => x.startsWith(REOPEN));
+  if (!t) return null;
+  const [, ended_at, l, r] = t.split('|');
+  return { tag: t, ended_at, left_sec: Number(l) || 0, right_sec: Number(r) || 0 };
+};
+const withoutReopen = tags => (tags || []).filter(t => !t.startsWith(REOPEN));
+// Every stretch the breast timer ran is kept as a tag "bout|<side>|<start>|<seconds>",
+// so you can see afterwards how often and how long each side was given within one feed.
+const BOUT = 'bout|';
+const boutTag = (side, startIso, sec) => `${BOUT}${side}|${startIso}|${Math.round(sec)}`;
+const boutsOf = e => (e?.tags || []).filter(t => t.startsWith(BOUT)).map(t => {
+  const [, side, at, sec] = t.split('|');
+  return { side, at, sec: Number(sec) || 0 };
+}).sort((a, b) => new Date(a.at) - new Date(b.at));
+// The running stretch as a bout tag, or nothing when no timer runs (or it ran under 5 s, a mis-tap).
+function runningBout(s) {
+  if (!s.timer_side || !s.timer_started_at) return [];
+  const sec = (Date.now() - new Date(s.timer_started_at)) / 1000;
+  return sec >= 5 ? [boutTag(s.timer_side, s.timer_started_at, sec)] : [];
+}
+// The feed that can still be continued: the latest feed, a finished session, nothing running.
+function resumable() {
+  const f = lastFeed();
+  return f && isSession(f) && f.ended_at && !activeSession() ? f : null;
+}
+
 function render() {
   renderAge();
   renderStatus();
@@ -253,7 +285,7 @@ function renderStatus() {
     $('#next-feed').textContent = '';
   } else if (running) {
     $('#last-feed-ago').textContent = 'Nu bezig';
-    $('#last-feed-detail').textContent = `Gestart om ${fmtTime(feed.occurred_at)} (${duration(Date.now() - new Date(feed.occurred_at))})`;
+    $('#last-feed-detail').textContent = `Gestart om ${fmtTime(feed.occurred_at)} (${duration(Date.now() - new Date(feed.occurred_at))})${reopenInfo(feed) ? ', hervat' : ''}`;
     $('#next-feed').textContent = '';
   } else {
     $('#last-feed-ago').textContent = ago(feed.occurred_at);
@@ -265,6 +297,10 @@ function renderStatus() {
   const due = feed && !running && Date.now() - new Date(feed.occurred_at) >= intervalHours() * HOUR;
   card.classList.toggle('due', Boolean(due));
   renderRing(feed && !running ? feed : null);
+  const r = resumable();
+  const showResume = Boolean(r) && Date.now() - new Date(r.ended_at) < RESUME_WINDOW;
+  $('#resume-feed').hidden = !showResume;
+  if (showResume) $('#resume-feed-text').textContent = `Verder met voeding van ${fmtTime(r.occurred_at)}`;
   $('#next-feed').hidden = !due; // the ring shows the next time; the text only once it's due
   $('#due-banner').hidden = !due;
   if (due) {
@@ -468,6 +504,9 @@ function renderActive() {
   $('#feed-card').hidden = Boolean(s); // the session card takes its place
   $('#feed-active').hidden = !s;
   if (!s) return;
+  const reopened = reopenInfo(s);
+  $('#session-state').textContent = reopened ? 'Voeding hervat' : 'Voeding bezig';
+  $('#session-cancel').textContent = reopened ? 'Toch klaar' : 'Annuleren';
   const forgotten = Date.now() - new Date(s.occurred_at) > 3 * HOUR;
   $('#session-since').textContent = forgotten
     ? ` · sinds ${fmtTime(s.occurred_at)}. Vergeten af te ronden? Pas de tijden aan bij het afronden.`
@@ -569,6 +608,7 @@ function renderDay() {
     const tags = (e.tags || []).map(t => TAG_LABELS[t]).filter(Boolean);
     const sub = [
       isRunning(e) ? 'bezig' : '',
+      isSession(e) && boutsOf(e).length > 1 ? `${boutsOf(e).length}× getimed` : '',
       tags.join(', '),
       e.note,
       nameFor(e) ? `door ${nameFor(e)}` : '',
@@ -818,6 +858,7 @@ function stopTimerPatch(s) {
     [`${s.timer_side}_sec`]: Math.round(sideSeconds(s, s.timer_side)),
     timer_side: null,
     timer_started_at: null,
+    tags: [...(s.tags || []), ...runningBout(s)],
   };
 }
 
@@ -846,6 +887,47 @@ async function toggleSide(side, btn) {
     patch.timer_started_at = new Date().toISOString();
   }
   try { await patchEntry(s.id, patch); } catch (err) { fail(err); }
+}
+
+const boutsTags = e => (e?.tags || []).filter(t => t.startsWith(BOUT));
+const SIDE_NL = { left: 'links', right: 'rechts' };
+// "Getimed: 14:05 links 8 min, 14:15 rechts 6 min" in the feed sheet.
+function renderBouts(s) {
+  const bouts = boutsOf(s);
+  if (s?.timer_side && s.timer_started_at) bouts.push({ side: s.timer_side, at: s.timer_started_at, sec: (Date.now() - new Date(s.timer_started_at)) / 1000, live: true });
+  const el = $('#s-bouts');
+  el.hidden = !bouts.length;
+  if (el.hidden) { el.innerHTML = ''; return; }
+  const count = side => bouts.filter(b => b.side === side).length;
+  const sum = [['left', 'links'], ['right', 'rechts']].filter(([k]) => count(k)).map(([k, l]) => `${count(k)}× ${l}`).join(', ');
+  el.innerHTML = `<p class="bouts-head">Getimed: ${sum}</p><ol>${bouts.map(b =>
+    `<li><span>${fmtTime(b.at)}</span><span>${SIDE_NL[b.side] || ''}</span><span>${b.live ? 'loopt nog' : b.sec < 60 ? '<1 min' : `${minutes(b.sec)} min`}</span></li>`).join('')}</ol>`;
+}
+
+// Continue a finished feed: clear its end so the timers can run again.
+async function resumeSession(id) {
+  const s = entries.find(e => e.id === id);
+  if (!s || !isSession(s) || !s.ended_at || activeSession()) return;
+  const tag = [REOPEN.slice(0, -1), s.ended_at, Math.round(s.left_sec || 0), Math.round(s.right_sec || 0)].join('|');
+  try {
+    await patchEntry(s.id, { ended_at: null, timer_side: null, timer_started_at: null, tags: [...withoutReopen(s.tags), tag] });
+    toast('Voeding hervat. Tik op links of rechts om verder te timen.');
+    if (document.querySelector('.panel[data-panel="vandaag"]')?.hidden) showTab('vandaag');
+  } catch (err) { fail(err); }
+}
+
+// "Toch klaar" on a reopened feed: back to how it was before reopening.
+async function undoResume(s) {
+  const info = reopenInfo(s);
+  if (!info) return;
+  try {
+    await patchEntry(s.id, {
+      ended_at: info.ended_at, left_sec: info.left_sec, right_sec: info.right_sec,
+      timer_side: null, timer_started_at: null,
+      tags: withoutReopen(s.tags).filter(t => !t.startsWith(BOUT) || new Date(boutsOf({ tags: [t] })[0].at) < new Date(info.ended_at)),
+    });
+    toast('Voeding weer afgesloten zoals hij was');
+  } catch (err) { fail(err); }
 }
 
 // Bottle ml on the running session: saved shortly after the last tap, so +30 +15 is one save.
@@ -907,6 +989,7 @@ function openSession(id, mode, focus) {
     mode === 'finish' ? 'Voeding afronden' : mode === 'new' ? 'Eerdere voeding' : 'Voeding bewerken';
   $('#s-save').textContent = mode === 'finish' ? 'Afronden' : 'Opslaan';
   $('#s-delete').hidden = mode === 'new';
+  $('#s-resume').hidden = !(mode === 'edit' && s && resumable()?.id === s.id);
 
   const startIso = s?.occurred_at ?? new Date(Date.now() - 20 * MIN).toISOString();
   const endIso = mode === 'finish' ? now : mode === 'new' ? now : s?.ended_at;
@@ -923,6 +1006,7 @@ function openSession(id, mode, focus) {
   $('#s-milk').innerHTML = milkButtons(milkOf(s) || lastMilk());
   renderTagChips($('#s-tags-how'), TAGS_HOW, s?.tags || []);
   renderTagChips($('#s-tags-baby'), TAGS_BABY, s?.tags || []);
+  renderBouts(s);
   syncSessionSheet();
   showSheet($('#session-dialog'));
   // On phones, focusing a field opens the keyboard and scrolls the sheet past the times; only do it with a mouse.
@@ -967,6 +1051,10 @@ $('#session-dialog').addEventListener('close', async () => {
       if (s) await removeEntry(s, 'Voeding verwijderd');
       return;
     }
+    if (action === 'resume') {
+      if (s) await resumeSession(s.id);
+      return;
+    }
     const secs = (input, side) => {
       if (input.value === input.defaultValue && s) return Math.round(sideSeconds(s, side));
       return Math.max(0, Math.round(Number(input.value) || 0) * 60);
@@ -989,8 +1077,15 @@ $('#session-dialog').addEventListener('close', async () => {
       tags,
       note: $('#s-note').value.trim() || null,
     };
-    // Finishing (or giving an end time) stops any running timer.
+    // Finishing (or giving an end time) stops any running timer and ends a reopened feed for good.
     if (ended_at) Object.assign(data, { timer_side: null, timer_started_at: null });
+    // Keep the timer history (and, while still running, the reopen marker): the chips don't hold them.
+    if (s) {
+      const runningSideKept = s.timer_side && $(`#s-${s.timer_side}`).value === $(`#s-${s.timer_side}`).defaultValue;
+      data.tags = [...tags, ...boutsTags(s),
+        ...(ended_at && runningSideKept ? runningBout(s) : []),
+        ...(!ended_at && reopenInfo(s) ? [reopenInfo(s).tag] : [])];
+    }
     if (ctx.mode === 'new') {
       await addEntry({ type: 'feed', kind: 'session', timer_side: null, timer_started_at: null, ...data });
       toast('Voeding opgeslagen');
@@ -2011,7 +2106,13 @@ $('#session-edit').addEventListener('click', () => {
 });
 $('#session-cancel').addEventListener('click', () => {
   const s = activeSession();
-  if (s) removeEntry(s, 'Voeding geannuleerd').catch(fail);
+  if (!s) return;
+  if (reopenInfo(s)) undoResume(s);
+  else removeEntry(s, 'Voeding geannuleerd').catch(fail);
+});
+$('#resume-feed').addEventListener('click', () => {
+  const f = resumable();
+  if (f) { flash($('#resume-feed')); resumeSession(f.id); }
 });
 for (const sel of ['#vit-today', '#vit-day', '#vit-banner']) {
   $(sel).addEventListener('click', ev => {
