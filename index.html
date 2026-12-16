@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Baby Log – samen voedingen, luiers en gewicht van je baby bijhouden</title>
-  <meta name="description" content="Baby Log is een gratis, persoonlijk logboek voor ouders en verzorgers om samen voedingen en luiers van hun baby bij te houden. Geen wachtwoord, geen betaalgegevens.">
+  <title>Hello You – samen voedingen, luiers en gewicht van je baby bijhouden</title>
+  <meta name="description" content="Hello You is een gratis, persoonlijk logboek voor ouders en verzorgers om samen voedingen en luiers van hun baby bij te houden. Geen wachtwoord, geen betaalgegevens.">
   <meta name="theme-color" content="#F3F2EF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0F0F11" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Baby Log">
+  <meta name="apple-mobile-web-app-title" content="Hello You">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -49,15 +49,15 @@
     <symbol id="i-trending-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
-    <!-- App logo: bottle with milk level (lavender with apricot) -->
-    <symbol id="logo" viewBox="0 0 120 120"><rect width="120" height="120" rx="27" fill="#E6DFF7"/><path d="M52 36V28a8 8 0 0 1 16 0v8z" fill="#F2A36A"/><rect x="42" y="34" width="36" height="12" rx="4" fill="#F2A36A"/><rect x="38" y="44" width="44" height="60" rx="14" fill="#FBF9FF"/><path d="M38 72h44v18a14 14 0 0 1-14 14H52a14 14 0 0 1-14-14z" fill="#F2A36A"/></symbol>
+    <!-- App logo: "h" with teat cutout -->
+    <symbol id="logo" viewBox="0 0 120 120"><path fill="currentColor" fill-rule="evenodd" transform="translate(11.47 1.97) scale(0.3014)" d="M 21,71 A 51,51 0 0 1 72,20 H 77 A 51,51 0 0 1 128,71 V 120 C 146,109 164,102 191,102 C 252,102 301,145 301,209 V 320 A 45,45 0 0 1 256,365 H 255 A 45,45 0 0 1 210,320 V 283 A 33,33 0 0 0 177,250 H 141 A 33,33 0 0 0 108,283 V 321.5 A 43.5,43.5 0 0 1 64.5,365 A 43.5,43.5 0 0 1 21,321.5 Z M 159,166 C 170,166 178,175 178,186 V 192 C 178,200 182,203 190,207 C 199,211.5 203,218 203,226 C 203,234 198,238 190,238 H 128 C 120,238 115,234 115,226 C 115,218 119,211.5 128,207 C 136,203 140,200 140,192 V 186 C 140,175 148,166 159,166 Z"/></symbol>
   </svg>
   <div id="scroller" class="scroller">
   <header class="topbar">
     <div class="title">
       <span class="logo" id="baby-initial" aria-hidden="true"><svg viewBox="0 0 120 120"><use href="#logo"/></svg></span>
       <div>
-        <h1 id="baby-name">Baby Log</h1>
+        <h1 id="baby-name">Hello You</h1>
         <button type="button" id="baby-age" class="age" hidden></button>
       </div>
     </div>
@@ -69,12 +69,12 @@
     <p id="gate-invite" class="gate-invite" hidden></p>
 
     <div class="gate-about">
-      <p><b>Baby Log</b> is een persoonlijk logboek waarin ouders en verzorgers samen bijhouden wanneer de baby gevoed is en een schone luier kreeg.</p>
+      <p><b>Hello You</b> is een persoonlijk logboek waarin ouders en verzorgers samen bijhouden wanneer de baby gevoed is en een schone luier kreeg.</p>
       <p class="muted">Je hebt alleen je e-mailadres nodig om in te loggen. We vragen nooit om een wachtwoord, betaalgegevens of andere persoonsgegevens. <a href="privacy.html">Privacy en uitleg</a> · <a href="https://github.com/alexderuiter/baby-app" rel="noopener">Broncode</a></p>
     </div>
 
     <form id="gate-signin" class="gate-card" hidden>
-      <h2>Inloggen bij Baby Log</h2>
+      <h2>Inloggen bij Hello You</h2>
       <p class="muted">Vul je e-mailadres in. Je krijgt een e-mail met een inlogcode.</p>
       <label class="field">E-mailadres
         <input type="email" id="signin-email" required autocomplete="email" inputmode="email" placeholder="jij@voorbeeld.nl">
@@ -298,7 +298,7 @@
       <h1 class="panel-title">Samen</h1>
       <button type="button" class="widget baby-widget" id="baby-widget">
         <span class="logo big" aria-hidden="true"><svg viewBox="0 0 120 120"><use href="#logo"/></svg></span>
-        <span class="baby-text"><b id="samen-baby-name">Baby Log</b><small id="samen-baby-age">Geboortedatum toevoegen</small></span>
+        <span class="baby-text"><b id="samen-baby-name">Hello You</b><small id="samen-baby-age">Geboortedatum toevoegen</small></span>
         <span class="pill-btn">Wijzig</span>
       </button>
       <div class="widget list-widget">
