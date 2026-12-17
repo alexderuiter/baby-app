@@ -4,6 +4,7 @@ import { TimePicker, AmountStepper } from './pickers.js';
 import * as growth from './growth.js';
 import * as U from './units.js';
 import { POO_COLORS, POO_SOURCES, pooOf, pooColor, withPoo, pooAdvice } from './poop.js';
+import { CRY_SIGNS, CRY_HELP, CRY_SOURCES, signsOf, helpOf, cryTags, cryDays, topKeys } from './cry.js';
 
 const $ = sel => document.querySelector(sel);
 const NAME_KEY = 'babylog.name';
@@ -19,6 +20,7 @@ const LABELS = {
   feed: { session: 'Voeding', left: 'Borst · links', right: 'Borst · rechts', bottle: 'Fles' },
   diaper: { wet: 'Natte luier', dirty: 'Poepluier', both: 'Natte luier + poep' },
   alcohol: { beer: 'Glas bier', wine: 'Glas wijn', spirits: 'Glas sterke drank' },
+  cry: { cry: 'Huilbui' },
 };
 // Standard end-of-feed options. Stored as these keys in entries.tags.
 const TAGS_HOW = {
@@ -59,6 +61,7 @@ let entries = [];
 let weights = [];     // every weighing, newest first (loaded separately: they are rare but needed in full)
 let notes = [];       // every daily note, newest first (loaded separately, like weights)
 let baths = [];       // latest baths/showers (loaded separately: the last one may be older than `entries`)
+let cries = [];       // crying spells of the last 5 weeks (loaded separately, for the overview)
 let undoTimer;
 let cloud;            // js/cloud.js, loaded in shared mode only
 let me = null;        // shared mode: { user, space: { id, name, myName, role }, spaces: [...] }
@@ -106,6 +109,7 @@ const isBath = e => e.type === 'bath';
 const isWeight = e => e.type === 'weight';
 const isNote = e => e.type === 'note';
 const isAlcohol = e => e.type === 'alcohol';
+const isCry = e => e.type === 'cry';
 const isSession = e => e.type === 'feed' && e.kind === 'session';
 const isRunning = e => isSession(e) && !e.ended_at;
 
@@ -126,6 +130,7 @@ const isSuper = e => e.type === 'diaper' && !!e.super_diaper;
 
 function describe(e) {
   if (isWeight(e)) return `Gewicht · ${grams(e.weight_g)}`;
+  if (isCry(e)) return e.ended_at ? `Huilbui · ${cryDur(new Date(e.ended_at) - new Date(e.occurred_at))}` : 'Huilbui';
   if (isSession(e)) {
     const parts = [];
     const l = minutes(sideSeconds(e, 'left'));
@@ -281,6 +286,8 @@ function render() {
   renderSamen();
   renderAlcohol();
   renderActive();
+  renderCry();
+  renderCryOverview();
   renderVitamins();
   renderWash();
   renderWeight();
@@ -425,7 +432,7 @@ function renderToday() {
 }
 
 const initial = name => escapeHtml((name || '?').trim().charAt(0).toUpperCase() || '?');
-const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', note: 'notitie', alcohol: 'glas' };
+const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', note: 'notitie', alcohol: 'glas', cry: 'huilbui' };
 const AVATAR_TONES = ['ink', 'teal', 'coral', 'indigo', 'amber'];
 
 // Samen tab: the baby, the caregivers and a few settings at a glance.
@@ -653,6 +660,7 @@ function renderDay() {
     stat(wet, 'nat'),
     stat(dirty, 'poep'),
     mlSplit,
+    cryStat(list, from, to),
     superStat(list),
   ].join('') : '';
 
@@ -665,6 +673,10 @@ function renderDay() {
       const end = e.ended_at || (isRunning(e) ? now.toISOString() : new Date(new Date(e.occurred_at).getTime() + 15 * MIN).toISOString());
       const left = pct(e.occurred_at);
       bar += `<span class="blk" style="left:${left}%;width:${Math.max(0.8, pct(end) - left)}%"></span>`;
+    } else if (isCry(e)) {
+      const s = Math.max(+from, +new Date(e.occurred_at));
+      const end = Math.min(+to, +(e.ended_at ? new Date(e.ended_at) : now));
+      bar += `<span class="blk cry" style="left:${pct(s)}%;width:${Math.max(0.8, pct(end) - pct(s))}%"></span>`;
     } else if (e.type === 'diaper') {
       bar += `<span class="tick ${e.kind}${isSuper(e) ? ' super' : ''}" style="left:${pct(e.occurred_at)}%"></span>`;
     }
@@ -681,14 +693,17 @@ function renderDay() {
     const same = isWeight(e) ? weights : entries.filter(x => x.type === e.type);
     const prev = same[same.findIndex(x => x.id === e.id) + 1];
     const gapMs = prev ? new Date(e.occurred_at) - new Date(prev.occurred_at) : 0;
-    const gap = isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
+    const gap = isCry(e) ? '' : isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
       : gapMs >= MIN ? `+${duration(gapMs)}` : '';
-    const time = isSession(e) && e.ended_at
+    const time = (isSession(e) || isCry(e)) && e.ended_at
       ? `${fmtTime(e.occurred_at)}<small>${fmtTime(e.ended_at)}</small>`
       : fmtTime(e.occurred_at);
-    const tags = (e.tags || []).map(t => TAG_LABELS[t]).filter(Boolean);
+    const tags = isCry(e)
+      ? [signsOf(e).map(k => CRY_SIGNS[k].toLowerCase()).join(', '),
+        helpOf(e).length ? (helpOf(e).includes('nothing') ? 'niets hielp' : `hielp: ${helpOf(e).map(k => CRY_HELP[k].toLowerCase()).join(', ')}`) : ''].filter(Boolean)
+      : (e.tags || []).map(t => TAG_LABELS[t]).filter(Boolean);
     const sub = [
-      isRunning(e) ? 'bezig' : '',
+      isRunning(e) || (isCry(e) && !e.ended_at) ? 'bezig' : '',
       isSession(e) && boutsOf(e).length > 1 ? `${boutsOf(e).length}× getimed` : '',
       tags.join(', '),
       e.note,
@@ -697,9 +712,9 @@ function renderDay() {
     const pill = isSuper(e) ? `<span class="super-pill">${icon('zap')}Superluier</span> ` : '';
     return `<li><button class="entry ${e.type}${isSuper(e) ? ' super' : ''}" data-id="${escapeHtml(e.id)}">
       <span class="time">${time}</span>
-      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
+      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : isCry(e) ? 'cry' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
       <span class="what">${escapeHtml(describe(e))}${sub || pill ? `<small>${pill}${escapeHtml(sub)}</small>` : ''}</span>
-      <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isAlcohol(e) ? 'glas' : 'luier'}">${gap}</span>
+      <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isAlcohol(e) ? 'glas' : isCry(e) ? 'huilbui' : 'luier'}">${gap}</span>
     </button></li>`;
   }).join('');
 }
@@ -709,6 +724,14 @@ function banner(text, isError = false) {
   el.textContent = text || '';
   el.hidden = !text;
   el.classList.toggle('error', isError);
+}
+
+// Crying that day in the day overview, only on days with a huilbui.
+function cryStat(list, from, to) {
+  const day = list.filter(isCry);
+  if (!day.length) return '';
+  const ms = day.reduce((t, e) => t + Math.max(0, Math.min(+to, +(e.ended_at ? new Date(e.ended_at) : new Date())) - Math.max(+from, +new Date(e.occurred_at))), 0);
+  return `<div class="stat wide cry-stat">${icon('cry')}<span><b>${hoursText(ms)} huilen</b> · ${plural(day.length, 'huilbui', 'huilbuien')}</span></div>`;
 }
 
 // "2 superluiers vandaag" in the day overview, only on days that had one.
@@ -739,7 +762,7 @@ function toast(text, onUndo, sticky = false, onSuper = null) {
 // ---------- data ----------
 async function refresh() {
   try {
-    [entries, weights, notes, baths] = await Promise.all([store.list(), store.listWeights(), store.listNotes(), store.listBaths()]);
+    [entries, weights, notes, baths, cries] = await Promise.all([store.list(), store.listWeights(), store.listNotes(), store.listBaths(), store.listCries()]);
     if (isShared) {
       banner('');
       // Someone new joined and logged something: fetch the caregiver list again.
@@ -781,6 +804,7 @@ async function addEntry(entry) {
   if (isWeight(row)) weights = [row, ...weights.filter(e => e.id !== row.id)];
   if (isNote(row)) notes = [row, ...notes.filter(e => e.id !== row.id)];
   if (isBath(row)) baths = [row, ...baths.filter(e => e.id !== row.id)];
+  if (isCry(row)) cries = [row, ...cries.filter(e => e.id !== row.id)];
   sortEntries();
   render();
   return row;
@@ -791,6 +815,7 @@ async function patchEntry(id, patch) {
   entries = entries.map(e => (e.id === id ? { ...e, ...patch } : e));
   weights = weights.map(e => (e.id === id ? { ...e, ...patch } : e));
   notes = notes.map(e => (e.id === id ? { ...e, ...patch } : e));
+  cries = cries.map(e => (e.id === id ? { ...e, ...patch } : e));
   sortEntries();
   render();
 }
@@ -800,6 +825,7 @@ async function removeEntry(entry, label = 'Verwijderd') {
   entries = entries.filter(e => e.id !== entry.id);
   weights = weights.filter(e => e.id !== entry.id);
   notes = notes.filter(e => e.id !== entry.id);
+  cries = cries.filter(e => e.id !== entry.id);
   render();
   toast(label, async () => {
     const { id, created_at, space_id, ...rest } = entry;
@@ -899,6 +925,309 @@ async function logAlcohol(kind, btn) {
       : `Niet opgeslagen: ${err.message}`);
   } finally { alcBusy.delete(kind); }
 }
+
+// ---------- huilbuien (heavy crying spells) ----------
+// Only heavy crying spells, not every little cry. See js/cry.js for the sources of the advice.
+const cryStartPicker = new TimePicker($('#c-start'), { label: 'Begin' });
+const cryEndPicker = new TimePicker($('#c-end'), { label: 'Einde', nullable: true, nullText: 'Huilt nog', emptyAction: 'Eindtijd invullen' });
+let cryRange = 7;
+let crySheet = null;
+
+// Crying spells from the recent entries plus the separately loaded ones (the overview looks back 3 weeks).
+function allCries() {
+  const ids = new Set();
+  return [...entries.filter(isCry), ...cries].filter(e => !ids.has(e.id) && ids.add(e.id))
+    .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+}
+const activeCry = () => allCries().find(e => !e.ended_at);
+const cryMs = e => (e.ended_at ? new Date(e.ended_at) : new Date()) - new Date(e.occurred_at);
+const cryDur = ms => duration(ms).replace('zojuist', '<1 min');
+const cryChips = (el, labels, selected) => {
+  el.innerHTML = Object.entries(labels).map(([key, label]) =>
+    `<button type="button" class="chip" data-key="${key}" aria-pressed="${selected.includes(key)}">${label}</button>`).join('');
+};
+const pressedKeys = el => [...el.querySelectorAll('.chip[aria-pressed="true"]')].map(c => c.dataset.key);
+
+function renderCry() {
+  const running = activeCry();
+  $('#cry-idle').hidden = Boolean(running);
+  $('#cry-running').hidden = !running;
+  const card = $('#cry-card');
+  card.classList.toggle('running', Boolean(running));
+  // While crying, the card moves to the top of Vandaag; otherwise it sits below the diapers.
+  const anchor = running ? $('#vit-banner') : $('.diaper-widget');
+  if (anchor.nextElementSibling !== card) anchor.after(card);
+  if (running) {
+    const sec = Math.max(0, (Date.now() - new Date(running.occurred_at)) / 1000);
+    $('#cry-clock').textContent = sec >= 3600 ? `${Math.floor(sec / 3600)}:${clock(sec % 3600).padStart(5, '0')}` : clock(sec);
+    $('#cry-since').textContent = ` sinds ${fmtTime(running.occurred_at)}`;
+    const el = $('#cry-live-signs');
+    const key = `${running.id}|${signsOf(running).join(',')}`;
+    if (el.dataset.key !== key) { el.dataset.key = key; cryChips(el, CRY_SIGNS, signsOf(running)); }
+    return;
+  }
+  const [today] = cryDays(allCries(), 1);
+  $('#cry-today').textContent = today.count || today.ms
+    ? `Vandaag ${cryDur(today.ms)} · ${plural(today.count, 'bui', 'buien')}`
+    : 'Voor hevige huilbuien, niet elk huiltje';
+}
+
+const cryBusy = { start: false };
+async function startCry() {
+  flash($('#cry-start'));
+  if (cryBusy.start || activeCry()) return;
+  cryBusy.start = true;
+  try {
+    const row = await addEntry({ type: 'cry', kind: 'cry', occurred_at: new Date().toISOString(), ended_at: null, tags: [] });
+    toast('Huilbui gestart', async () => {
+      await store.remove(row.id);
+      entries = entries.filter(e => e.id !== row.id);
+      cries = cries.filter(e => e.id !== row.id);
+      render();
+    });
+  } catch (err) { failCry(err); } finally { cryBusy.start = false; }
+}
+function failCry(err) {
+  console.error(err);
+  toast(/check constraint|violates/i.test(err.message)
+    ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor huilbuien.'
+    : `Niet opgeslagen: ${err.message}`);
+}
+
+// Stop the timer right away (so the end time is right), then ask what helped.
+async function stopCry() {
+  const c = activeCry();
+  if (!c) return;
+  flash($('#cry-stop'));
+  try {
+    await patchEntry(c.id, { ended_at: new Date().toISOString() });
+    openCry(c.id, 'finish');
+  } catch (err) { failCry(err); }
+}
+
+$('#cry-live-signs').addEventListener('click', async ev => {
+  const chip = ev.target.closest('.chip');
+  const c = activeCry();
+  if (!chip || !c) return;
+  const on = chip.getAttribute('aria-pressed') !== 'true';
+  chip.setAttribute('aria-pressed', String(on));
+  const signs = pressedKeys($('#cry-live-signs'));
+  try { await patchEntry(c.id, { tags: cryTags(c.tags, signs, helpOf(c)) }); } catch (err) { failCry(err); }
+});
+
+function openCry(id, mode) {
+  const c = id ? allCries().find(e => e.id === id) : null;
+  crySheet = { mode, original: c };
+  $('#cry-title').textContent = mode === 'finish' ? 'Huilbui afgelopen' : mode === 'new' ? 'Eerdere huilbui' : 'Huilbui aanpassen';
+  $('#c-delete').hidden = mode === 'new';
+  cryEndPicker.nullable = mode === 'edit' && !!c && !c.ended_at;
+  cryStartPicker.set(c?.occurred_at ?? new Date(Date.now() - 30 * MIN).toISOString());
+  cryEndPicker.set(mode === 'new' ? new Date().toISOString() : c?.ended_at ?? null);
+  cryChips($('#c-signs'), CRY_SIGNS, signsOf(c));
+  cryChips($('#c-help'), CRY_HELP, helpOf(c));
+  $('#c-note').value = c?.note || '';
+  syncCrySheet();
+  showSheet($('#cry-dialog'));
+}
+
+function syncCrySheet() {
+  const s = cryStartPicker.date, e = cryEndPicker.date;
+  $('#c-duration').textContent = s && e ? (e < s ? 'Einde ligt voor het begin.' : `Duur: ${cryDur(e - s)}`) : '';
+  const odd = pressedKeys($('#c-signs')).includes('odd');
+  const el = $('#c-odd-advice');
+  el.hidden = !odd;
+  if (odd) {
+    el.innerHTML = `Huilt je baby zwak, schel of heel anders dan anders? Bel dan direct de huisarts of de huisartsenpost.
+      <small>Bron: <a href="${CRY_SOURCES[2].url}" target="_blank" rel="noopener">NHS</a></small>`;
+  }
+}
+cryEndPicker.onChange = syncCrySheet;
+cryStartPicker.onChange = () => {
+  if (crySheet?.mode === 'new' && !cryEndPicker.touched && cryStartPicker.date) {
+    cryEndPicker.set(new Date(Math.min(Date.now(), +cryStartPicker.date + 30 * MIN)).toISOString());
+  }
+  syncCrySheet();
+};
+for (const el of [$('#c-signs'), $('#c-help')]) {
+  el.addEventListener('click', ev => {
+    const chip = ev.target.closest('.chip');
+    if (!chip) return;
+    const on = chip.getAttribute('aria-pressed') !== 'true';
+    chip.setAttribute('aria-pressed', String(on));
+    // "Niets hielp" and the things that helped exclude each other.
+    if (on && el.id === 'c-help') {
+      el.querySelectorAll('.chip').forEach(c => {
+        if (c !== chip && (chip.dataset.key === 'nothing' || c.dataset.key === 'nothing')) c.setAttribute('aria-pressed', 'false');
+      });
+    }
+    syncCrySheet();
+  });
+}
+
+$('#cry-dialog').addEventListener('close', async () => {
+  const action = $('#cry-dialog').returnValue;
+  const ctx = crySheet;
+  crySheet = null;
+  $('#cry-dialog').returnValue = '';
+  if (!ctx || !action || action === 'cancel') return;
+  const c = ctx.original;
+  try {
+    if (action === 'delete') { if (c) await removeEntry(c, 'Huilbui verwijderd'); return; }
+    const occurred_at = cryStartPicker.read(c?.occurred_at);
+    let ended_at = cryEndPicker.read(c?.ended_at);
+    if (ended_at && ended_at < occurred_at) ended_at = occurred_at;
+    const data = {
+      occurred_at, ended_at,
+      tags: cryTags(c?.tags, pressedKeys($('#c-signs')), pressedKeys($('#c-help'))),
+      note: $('#c-note').value.trim() || null,
+    };
+    if (ctx.mode === 'new') {
+      await addEntry({ type: 'cry', kind: 'cry', ...data });
+      toast('Huilbui opgeslagen');
+    } else {
+      await patchEntry(c.id, data);
+      toast(ended_at ? `Opgeslagen: huilbui van ${cryDur(new Date(ended_at) - new Date(occurred_at))}` : 'Opgeslagen');
+    }
+  } catch (err) { failCry(err); }
+});
+
+// Overview on the Logboek tab: crying per day, what was seen and what helped, and when to call.
+const weekdayFmt = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' });
+const dateShortFmt = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const hoursText = ms => {
+  const min = Math.round(ms / MIN);
+  if (!min) return '0 min';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? (m ? `${h}u ${m}m` : `${h}u`) : `${m} min`;
+};
+
+function cryPeriod(days) {
+  const list = allCries();
+  const per = cryDays(list, days);
+  const from = per[0].from;
+  const inRange = list.filter(e => new Date(e.occurred_at) >= from || !e.ended_at || new Date(e.ended_at) >= from);
+  const total = per.reduce((t, d) => t + d.ms, 0);
+  // Average over the days since the first logged huilbui in the period, not days before you started logging.
+  const first = per.findIndex(d => d.ms > 0);
+  const logged = first < 0 ? per.length : per.length - first;
+  return {
+    per, inRange, total, logged,
+    count: per.reduce((t, d) => t + d.count, 0),
+    over3: per.filter(d => d.ms > 3 * HOUR).length,
+    signs: topKeys(inRange.map(signsOf), 3),
+    help: topKeys(inRange.map(helpOf).map(h => h.filter(k => k !== 'nothing')), 3),
+    nothing: inRange.filter(e => helpOf(e).includes('nothing')).length,
+  };
+}
+
+function renderCryOverview() {
+  const section = $('#cry-overview');
+  const any = allCries().length > 0;
+  section.hidden = !any;
+  if (!any) return;
+  const p = cryPeriod(cryRange);
+  const max = Math.max(3 * HOUR, ...p.per.map(d => d.ms));
+  const today = startOfDay(0).getTime();
+  const compact = ms => { const m = Math.round(ms / MIN); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}u${m % 60 ? String(m % 60).padStart(2, '0') : ''}`; };
+  const bars = p.per.map((d, i) => {
+    const h = (d.ms / max) * 100;
+    // 3 weeks: label every third day (counted back from today) to keep it readable.
+    const label = cryRange === 7 ? weekdayFmt.format(d.from).replace('.', '')
+      : (p.per.length - 1 - i) % 3 === 0 ? new Date(d.from).getDate() : '';
+    return `<div class="cry-col${d.from === today ? ' is-today' : ''}" title="${dateShortFmt.format(d.from)}: ${hoursText(d.ms)}">
+      <small class="v">${cryRange === 7 && d.ms ? compact(d.ms) : ''}</small>
+      <span class="bar"><span style="height:${d.ms ? Math.max(3, h) : 0}%"></span></span>
+      <small>${label}</small></div>`;
+  }).join('');
+  const barsHtml = `<div class="cry-cols" style="--n:${cryRange}">${bars}</div>`;
+  const el = $('#cry-bars');
+  if (el.dataset.html !== barsHtml) { el.dataset.html = barsHtml; el.innerHTML = barsHtml; }
+  el.setAttribute('aria-label', `Huilen per dag, de laatste ${cryRange} dagen`);
+  const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+  $('#cry-stats').innerHTML = [
+    stat(hoursText(p.total), `totaal, ${plural(p.count, 'bui', 'buien')}`),
+    stat(hoursText(p.total / p.logged), p.logged < p.per.length ? `gem. per dag (${p.logged} d)` : 'gemiddeld per dag'),
+    stat(p.over3, p.over3 === 1 ? 'dag meer dan 3 uur' : 'dagen meer dan 3 uur'),
+  ].join('');
+  const row = (title, items) => items.length
+    ? `<p><span>${title}</span>${items.map(([k, n]) => `<b>${escapeHtml(k)}</b> <small>${n}×</small>`).join(', ')}</p>` : '';
+  $('#cry-top').innerHTML = row('Vaakst gezien', p.signs.map(([k, n]) => [CRY_SIGNS[k], n]))
+    + row('Hielp het vaakst', p.help.map(([k, n]) => [CRY_HELP[k], n]))
+    + (p.nothing ? `<p><span>Niets hielp</span><b>${plural(p.nothing, 'keer', 'keer')}</b></p>` : '');
+
+  const age = ageDays(new Date().toISOString());
+  const under3m = age != null && age < 91;
+  const advice = `
+    <p class="cry-adv-h">Bel direct de huisarts of huisartsenpost</p>
+    <ul>
+      <li>als je baby zwak, schel of heel anders dan anders huilt;</li>
+      <li>${under3m ? 'bij koorts (38 graden of hoger): je baby is jonger dan 3 maanden.' : 'bij koorts (38 graden of hoger) als je baby jonger is dan 3 maanden.'}</li>
+    </ul>
+    <p class="cry-adv-h">Bel het consultatiebureau of de huisarts</p>
+    <ul>
+      <li>als je je zorgen maakt of het huilen te veel vindt, ook zonder vast aantal uren;</li>
+      <li>als je baby slecht drinkt of minder groeit;</li>
+      <li>als niets lijkt te helpen, of het huilen na 4 maanden nog niet minder is.</li>
+    </ul>
+    <p>Huilen is meestal het heftigst rond 4 weken en wordt vaak minder vanaf ongeveer 8 weken.</p>
+    <p class="cry-adv-care">Loopt het je over de schoenen? Leg je baby veilig in bed, loop even weg en vraag iemand om hulp. Nooit schudden: zelfs één keer kan ernstig hersenletsel geven.</p>
+    <p class="muted small">Dit is geen diagnose. Bronnen: ${CRY_SOURCES.map(s => `<a href="${s.url}" target="_blank" rel="noopener">${escapeHtml(s.label)}</a>`).join(', ')}.</p>`;
+  const adv = $('#cry-advice');
+  if (adv.dataset.html !== advice) { adv.dataset.html = advice; adv.innerHTML = advice; }
+}
+
+// Plain text for the huisarts or consultatiebureau (shared or copied).
+function crySummaryText() {
+  const p = cryPeriod(cryRange);
+  const name = (isShared ? me?.space.name : '') || 'onze baby';
+  const age = ageDays(new Date().toISOString());
+  const lines = [
+    `Huilbuien van ${name}${age != null ? ` (${ageShort(Math.floor(age))} oud)` : ''}, laatste ${cryRange} dagen`,
+    'Alleen hevige huilbuien gelogd, niet elk huiltje.',
+    '',
+    ...p.per.slice().reverse().map(d => `${dateShortFmt.format(d.from)}: ${hoursText(d.ms)}${d.count ? ` (${plural(d.count, 'bui', 'buien')})` : ''}`),
+    '',
+    `Totaal ${hoursText(p.total)}, gemiddeld ${hoursText(p.total / p.logged)} per dag${p.logged < p.per.length ? ` (over ${p.logged} dagen sinds de eerste gelogde huilbui)` : ''}; ${p.over3} ${p.over3 === 1 ? 'dag' : 'dagen'} meer dan 3 uur.`,
+  ];
+  if (p.signs.length) lines.push(`Vaakst gezien: ${p.signs.map(([k, n]) => `${CRY_SIGNS[k].toLowerCase()} (${n}x)`).join(', ')}.`);
+  if (p.help.length) lines.push(`Hielp het vaakst: ${p.help.map(([k, n]) => `${CRY_HELP[k].toLowerCase()} (${n}x)`).join(', ')}.`);
+  if (p.nothing) lines.push(`Niets hielp: ${p.nothing} keer.`);
+  const notes = p.inRange.filter(e => e.note).slice(0, 10);
+  if (notes.length) {
+    lines.push('', 'Notities:');
+    for (const e of notes) lines.push(`${dateShortFmt.format(new Date(e.occurred_at))} ${fmtTime(e.occurred_at)}: ${e.note}`);
+  }
+  return lines.join('\n');
+}
+
+async function shareCry() {
+  const text = crySummaryText();
+  try {
+    if (navigator.share) { await navigator.share({ title: 'Huilbuien', text }); return; }
+    await navigator.clipboard.writeText(text);
+    toast('Overzicht gekopieerd. Plak het in een mail of notitie.');
+  } catch (err) {
+    if (err?.name !== 'AbortError') toast('Delen lukte niet.');
+  }
+}
+
+$('#cry-start').addEventListener('click', startCry);
+$('#cry-stop').addEventListener('click', stopCry);
+$('#cry-edit').addEventListener('click', () => { const c = activeCry(); if (c) openCry(c.id, 'edit'); });
+$('#cry-add-past').addEventListener('click', () => openCry(null, 'new'));
+$('#cry-share').addEventListener('click', shareCry);
+$('#cry-range').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-days]');
+  if (!btn) return;
+  cryRange = Number(btn.dataset.days);
+  $('#cry-range').querySelectorAll('[data-days]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+  renderCryOverview();
+});
+$('#cry-when').addEventListener('click', ev => {
+  const open = $('#cry-advice').hidden;
+  $('#cry-advice').hidden = !open;
+  ev.currentTarget.setAttribute('aria-expanded', String(open));
+});
 
 // ---------- diapers ----------
 // A diaper whose save is still on its way: extra taps on the same button don't log it twice.
@@ -1196,8 +1525,9 @@ $('#edit-kind').addEventListener('click', ev => {
   if (btn) { setEditKind(btn.dataset.kind); renderEditPoo(); }
 });
 function openEntry(id) {
-  const e = entries.find(x => x.id === id) || weights.find(x => x.id === id);
+  const e = entries.find(x => x.id === id) || weights.find(x => x.id === id) || cries.find(x => x.id === id);
   if (!e) return;
+  if (isCry(e)) { openCry(id, 'edit'); return; }
   if (isSession(e)) { openSession(id, isRunning(e) ? 'edit' : 'edit'); return; }
   if (isWeight(e)) { openWeight(id); return; }
   editing = e;
@@ -2248,6 +2578,9 @@ $('#quick-btn').addEventListener('click', () => {
   $('#quick-feed-sub').textContent = s ? `Bezig sinds ${fmtTime(s.occurred_at)}` : 'Timer per borst, fles erbij';
   $('#quick-diaper').hidden = true;
   $('#quick-alc').hidden = true;
+  const c = activeCry();
+  $('#quick-cry-title').textContent = c ? 'Huilbui afgelopen' : 'Huilbui';
+  $('#quick-cry-sub').textContent = c ? `Bezig sinds ${fmtTime(c.occurred_at)}` : 'Hevig huilen: start de timer';
   showSheet($('#quick-dialog'));
 });
 $('#quick-dialog').addEventListener('click', ev => {
@@ -2264,6 +2597,7 @@ $('#quick-dialog').addEventListener('click', ev => {
       break;
     }
     case 'past': close(); openSession(null, 'new'); break;
+    case 'cry': close(); showTab('vandaag'); if (activeCry()) stopCry(); else startCry(); break;
     case 'diaper': $('#quick-alc').hidden = true; $('#quick-diaper').hidden = false; break;
     case 'alcohol': $('#quick-diaper').hidden = true; $('#quick-alc').hidden = false; break;
     case 'weight': close(); openWeight(null); break;
@@ -2328,7 +2662,11 @@ async function start() {
   // Keep "x min ago" fresh, and catch up when the phone wakes up or comes online.
   setInterval(render, 30000);
   // Tick the breast timer every second while a session is running.
-  setInterval(() => { if (activeSession() && !document.hidden) { renderActive(); renderStatus(); } }, 1000);
+  setInterval(() => {
+    if (document.hidden) return;
+    if (activeSession()) { renderActive(); renderStatus(); }
+    if (activeCry()) renderCry();
+  }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); refreshSpace(); } });
   addEventListener('online', refresh);
 
