@@ -952,11 +952,26 @@ main { padding-bottom: 28px; }
 :root { --cry: #6B5BA8; --cry-soft: #ECE8F8; }
 @media (prefers-color-scheme: dark) { :root { --cry: #BDB1F0; --cry-soft: #25213A; } }
 .chip-ic.cry { background: var(--cry-soft); color: var(--cry); }
-.cry-idle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cry-idle { display: grid; gap: 10px; }
+.cry-starts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.cry-starts button {
+  display: grid; place-items: center; align-content: center; min-height: 56px; padding: 6px 2px; border: 0; border-radius: 14px;
+  background: var(--cry-soft); color: var(--cry); font: inherit; font-weight: 700; font-size: .88rem; line-height: 1.15; touch-action: manipulation;
+}
+.cry-starts button small { font-weight: 500; font-size: .68rem; opacity: .85; }
+.cry-starts button:first-child { background: var(--cry); color: var(--surface); }
+.cry-past { justify-self: center; margin: -4px 0 -6px; }
+.cry-earlier, .cry-durs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .85rem; }
+.cry-earlier span, .cry-durs > span { color: var(--muted); font-weight: 600; margin-right: 2px; }
+.cry-earlier button, .cry-durs button {
+  min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--text);
+  font: inherit; font-weight: 700; font-size: .85rem; touch-action: manipulation;
+}
+.cry-durs { display: grid; gap: 6px; }
+.cry-durs > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.cry-durs button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 .cry-info { min-width: 0; }
 .cry-info .detail { margin: 6px 0 0; color: var(--muted); font-size: .85rem; }
-.pill-btn.cry { background: var(--cry-soft); color: var(--cry); height: 44px; padding: 0 16px; }
-.pill-btn.cry .i, .cry-widget .btn-ink .i { fill: currentColor; }
 .cry-running { display: grid; gap: 10px; }
 .cry-running[hidden], .cry-idle[hidden] { display: none; }
 .cry-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

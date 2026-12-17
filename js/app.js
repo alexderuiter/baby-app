@@ -973,13 +973,15 @@ function renderCry() {
 }
 
 const cryBusy = { start: false };
-async function startCry() {
-  flash($('#cry-start'));
+// agoMin: the crying already started this many minutes ago (you often only get to the phone later).
+async function startCry(agoMin = 0, btn = null) {
+  flash(btn);
   if (cryBusy.start || activeCry()) return;
   cryBusy.start = true;
   try {
-    const row = await addEntry({ type: 'cry', kind: 'cry', occurred_at: new Date().toISOString(), ended_at: null, tags: [] });
-    toast('Huilbui gestart', async () => {
+    const at = new Date(Math.round(Date.now() / MIN) * MIN - agoMin * MIN);
+    const row = await addEntry({ type: 'cry', kind: 'cry', occurred_at: (agoMin ? at : new Date()).toISOString(), ended_at: null, tags: [] });
+    toast(agoMin ? `Huilbui gestart, sinds ${fmtTime(row.occurred_at)}` : 'Huilbui gestart', async () => {
       await store.remove(row.id);
       entries = entries.filter(e => e.id !== row.id);
       cries = cries.filter(e => e.id !== row.id);
@@ -1032,6 +1034,8 @@ function openCry(id, mode) {
 
 function syncCrySheet() {
   const s = cryStartPicker.date, e = cryEndPicker.date;
+  const dur = s && e ? Math.round((e - s) / MIN) : null;
+  $('#c-durs').querySelectorAll('[data-dur]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.dur) === dur)));
   $('#c-duration').textContent = s && e ? (e < s ? 'Einde ligt voor het begin.' : `Duur: ${cryDur(e - s)}`) : '';
   const odd = pressedKeys($('#c-signs')).includes('odd');
   const el = $('#c-odd-advice');
@@ -1211,7 +1215,28 @@ async function shareCry() {
   }
 }
 
-$('#cry-start').addEventListener('click', startCry);
+$('#cry-starts').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-ago]');
+  if (btn) startCry(Number(btn.dataset.ago), btn);
+});
+$('#cry-past').addEventListener('click', () => openCry(null, 'new'));
+// A running huilbui that began earlier than you pressed: move its start back.
+document.querySelector('.cry-earlier').addEventListener('click', async ev => {
+  const btn = ev.target.closest('[data-earlier]');
+  const c = activeCry();
+  if (!btn || !c) return;
+  flash(btn);
+  const at = new Date(new Date(c.occurred_at).getTime() - Number(btn.dataset.earlier) * MIN).toISOString();
+  try { await patchEntry(c.id, { occurred_at: at }); } catch (err) { failCry(err); }
+});
+// "Duurde ongeveer": keep the end (now, if there is none yet) and set the start that much earlier.
+$('#c-durs').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-dur]');
+  if (!btn) return;
+  if (!cryEndPicker.date) cryEndPicker.change(new Date());
+  cryEndPicker.touched = true; // so the start below doesn't drag the end along
+  cryStartPicker.change(new Date(+cryEndPicker.date - Number(btn.dataset.dur) * MIN));
+});
 $('#cry-stop').addEventListener('click', stopCry);
 $('#cry-edit').addEventListener('click', () => { const c = activeCry(); if (c) openCry(c.id, 'edit'); });
 $('#cry-add-past').addEventListener('click', () => openCry(null, 'new'));
@@ -2597,7 +2622,7 @@ $('#quick-dialog').addEventListener('click', ev => {
       break;
     }
     case 'past': close(); openSession(null, 'new'); break;
-    case 'cry': close(); showTab('vandaag'); if (activeCry()) stopCry(); else startCry(); break;
+    case 'cry': close(); showTab('vandaag'); if (activeCry()) stopCry(); else startCry(0, null); break;
     case 'diaper': $('#quick-alc').hidden = true; $('#quick-diaper').hidden = false; break;
     case 'alcohol': $('#quick-diaper').hidden = true; $('#quick-alc').hidden = false; break;
     case 'weight': close(); openWeight(null); break;

@@ -212,7 +212,15 @@
             <h2 class="w-label"><span class="chip-ic cry"><svg class="i" aria-hidden="true"><use href="#i-cry"/></svg></span>Huilbui</h2>
             <p class="detail" id="cry-today">Alleen voor hevige huilbuien</p>
           </div>
-          <button type="button" class="pill-btn cry" id="cry-start"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Start</button>
+          <p class="cry-q">Huilt nu. Begon:</p>
+          <div class="cry-starts" id="cry-starts" role="group" aria-label="Huilbui starten: wanneer begon het?">
+            <button type="button" data-ago="0">Nu</button>
+            <button type="button" data-ago="5">5 min<small>geleden</small></button>
+            <button type="button" data-ago="10">10 min<small>geleden</small></button>
+            <button type="button" data-ago="15">15 min<small>geleden</small></button>
+            <button type="button" data-ago="30">30 min<small>geleden</small></button>
+          </div>
+          <button type="button" class="link-btn subtle cry-past" id="cry-past"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg>Al voorbij? Achteraf invoeren</button>
         </div>
         <div class="cry-running" id="cry-running" hidden>
           <div class="cry-head">
@@ -220,6 +228,12 @@
             <button type="button" class="pill-btn" id="cry-edit">Aanpassen</button>
           </div>
           <p class="cry-clock"><b id="cry-clock">0:00</b><span class="muted" id="cry-since"></span></p>
+          <div class="cry-earlier" role="group" aria-label="Begon eerder">
+            <span>Begon eerder?</span>
+            <button type="button" data-earlier="5">−5 min</button>
+            <button type="button" data-earlier="10">−10</button>
+            <button type="button" data-earlier="15">−15</button>
+          </div>
           <p class="cry-q">Wat zie je? <small>(tik aan, mag ook later)</small></p>
           <div class="chips" id="cry-live-signs"></div>
           <button type="button" class="btn-ink" id="cry-stop"><svg class="i" aria-hidden="true"><use href="#i-circle-check"/></svg>Huilen is gestopt</button>
@@ -494,6 +508,17 @@
       <div class="tp-pair">
         <div id="c-start"></div>
         <div id="c-end"></div>
+      </div>
+      <div class="cry-durs" id="c-durs" role="group" aria-label="Duurde ongeveer">
+        <span>Duurde ongeveer</span>
+        <div>
+          <button type="button" data-dur="10">10 min</button>
+          <button type="button" data-dur="20">20</button>
+          <button type="button" data-dur="30">30</button>
+          <button type="button" data-dur="45">45</button>
+          <button type="button" data-dur="60">1 uur</button>
+          <button type="button" data-dur="90">1,5 uur</button>
+        </div>
       </div>
       <p class="muted small" id="c-duration"></p>
       <fieldset class="tags">
