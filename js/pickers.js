@@ -169,47 +169,77 @@ export class TimePicker {
 }
 
 /**
- * Millilitre stepper: − value + with hold-to-repeat, the value itself can be typed,
- * and quick-add chips for topping up a bottle.
- *   const ml = new AmountStepper(el, { step: 5, adds: [15, 30, 60] }); ml.set(60); ml.value; ml.onChange
+ * Bottle amount stepper: − value + with hold-to-repeat, the value itself can be typed,
+ * and quick-add chips for topping up a bottle. The value is always in ml; setUnit() switches
+ * what is shown and typed (ml in steps of 5, or fluid ounces in steps of ½).
+ *   const ml = new AmountStepper(el); ml.set(60); ml.value; ml.onChange; ml.setUnit({ name: 'fl oz', ml: 29.5735 })
  */
+const ML_UNIT = { name: 'ml', ml: 1, step: 5, adds: [15, 30, 60], decimals: 0 };
 export class AmountStepper {
-  constructor(el, { step = 5, adds = [15, 30, 60], max = 999, label = 'Fles' } = {}) {
+  constructor(el, { max = 999, label = 'Fles' } = {}) {
     this.el = el;
-    this.step = step;
     this.max = max;
+    this.label = label;
     this.value = 0;
     this.onChange = null;
+    this.onBlur = null;
     el.classList.add('ml');
+    this.setUnit(ML_UNIT);
+  }
+
+  // unit: { name, ml (millilitres per unit) }; steps and quick adds follow from it.
+  setUnit(unit) {
+    const u = unit.ml === 1 ? ML_UNIT : { step: 0.5, adds: [1, 2, 4], decimals: 1, ...unit };
+    if (this.unit && this.unit.name === u.name && this.unit.ml === u.ml) return;
+    this.unit = u;
+    this.build();
+    this.render();
+  }
+
+  // ml <-> shown number
+  shown(ml = this.value) { const f = 10 ** this.unit.decimals; return Math.round((ml / this.unit.ml) * f) / f; }
+  fmt(n) { return n ? String(n).replace('.', ',') : ''; }
+
+  build() {
+    const { el, unit, label } = this;
+    const stepTxt = `${this.fmt(unit.step)} ${unit.name}`;
     el.innerHTML = `
       <div class="ml-row">
-        <button type="button" class="ml-btn" data-d="-1" aria-label="${step} ml minder">−</button>
+        <button type="button" class="ml-btn" data-d="-1" aria-label="${stepTxt} minder">−</button>
         <label class="ml-val">
-          <input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" aria-label="${label} in ml" placeholder="0">
-          <span>ml</span>
+          <input type="text" inputmode="${unit.decimals ? 'decimal' : 'numeric'}" ${unit.decimals ? '' : 'pattern="[0-9]*"'} autocomplete="off" enterkeyhint="done" aria-label="${label} in ${unit.name}" placeholder="0">
+          <span>${unit.name}</span>
         </label>
-        <button type="button" class="ml-btn" data-d="1" aria-label="${step} ml meer">+</button>
+        <button type="button" class="ml-btn" data-d="1" aria-label="${stepTxt} meer">+</button>
       </div>
       <div class="ml-adds">
-        ${adds.map(a => `<button type="button" class="chip" data-add="${a}">+${a}</button>`).join('')}
+        ${unit.adds.map(a => `<button type="button" class="chip" data-add="${a}">+${this.fmt(a)}</button>`).join('')}
         <button type="button" class="chip ml-clear" data-clear>Geen</button>
       </div>`;
     this.input = el.querySelector('input');
     el.querySelectorAll('.ml-btn').forEach(b => holdRepeat(b, () => {
       const dir = Number(b.dataset.d);
+      const step = this.unit.step;
+      const cur = this.shown();
       // Snap to the step first (62 -> 65 or 60), then step.
-      const v = this.value % this.step ? (dir > 0 ? Math.ceil(this.value / this.step) : Math.floor(this.value / this.step)) * this.step
-        : this.value + dir * this.step;
-      this.change(v);
+      const off = Math.abs(cur / step - Math.round(cur / step)) > 1e-6;
+      const v = off ? (dir > 0 ? Math.ceil(cur / step) : Math.floor(cur / step)) * step : cur + dir * step;
+      this.change(v * this.unit.ml);
     }));
-    el.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => this.change(this.value + Number(b.dataset.add))));
+    el.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => this.change((this.shown() + Number(b.dataset.add)) * this.unit.ml)));
     el.querySelector('[data-clear]').addEventListener('click', () => this.change(0));
     this.input.addEventListener('input', () => {
-      const digits = this.input.value.replace(/\D/g, '').slice(0, 3);
-      if (digits !== this.input.value) this.input.value = digits;
-      this.change(Number(digits) || 0, { typing: true });
+      let t = this.input.value;
+      if (this.unit.decimals) {
+        t = t.replace(/[^\d.,]/g, '').replace(/([.,]\d*)[.,]/g, '$1').replace(/^(\d{0,2})\d*/, '$1').replace(/([.,]\d).+/, '$1');
+      } else {
+        t = t.replace(/\D/g, '').slice(0, 3);
+      }
+      if (t !== this.input.value) this.input.value = t;
+      this.change((Number(t.replace(',', '.')) || 0) * this.unit.ml, { typing: true });
     });
     this.input.addEventListener('focus', () => this.input.select());
+    this.input.addEventListener('blur', () => this.onBlur?.());
     this.input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); this.input.blur(); } });
   }
 
@@ -223,7 +253,7 @@ export class AmountStepper {
   set(v) { this.value = Math.max(0, Math.round(Number(v) || 0)); this.render(); }
 
   render(typing = false) {
-    if (!typing) this.input.value = this.value ? String(this.value) : '';
+    if (!typing) this.input.value = this.fmt(this.shown());
     this.el.classList.toggle('has-value', this.value > 0);
     this.el.querySelector('[data-d="-1"]').disabled = this.value <= 0;
     this.el.querySelector('[data-clear]').hidden = this.value <= 0;

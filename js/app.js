@@ -2,6 +2,8 @@ import { openStore, isShared } from './store.js';
 import { localSpaceId, safeGet, safeSet, safeRemove } from './space.js';
 import { TimePicker, AmountStepper } from './pickers.js';
 import * as growth from './growth.js';
+import * as U from './units.js';
+import { POO_COLORS, POO_SOURCES, pooOf, pooColor, withPoo, pooAdvice } from './poop.js';
 
 const $ = sel => document.querySelector(sel);
 const NAME_KEY = 'babylog.name';
@@ -132,12 +134,14 @@ function describe(e) {
     if (r) parts.push(`R ${r} min`);
     if (e.amount_ml) {
       const milk = milkOf(e);
-      parts.push(`fles ${e.amount_ml} ml${milk ? ` ${MILK[milk].toLowerCase()}` : ''}`);
+      parts.push(`fles ${U.vol(e.amount_ml)}${milk ? ` ${MILK[milk].toLowerCase()}` : ''}`);
     }
     return parts.length ? `Voeding · ${parts.join(' · ')}` : 'Voeding';
   }
   let text = LABELS[e.type]?.[e.kind] ?? e.kind;
-  if (e.amount_ml) text += ` · ${e.amount_ml} ml`;
+  if (e.amount_ml) text += ` · ${U.vol(e.amount_ml)}`;
+  const poo = e.type === 'diaper' && pooOf(e);
+  if (poo) text += ` · ${pooColor(poo).label.toLowerCase()}`;
   return text;
 }
 
@@ -161,6 +165,15 @@ const editPicker = new TimePicker($('#edit-time'), { label: 'Tijd' });
 const weightPicker = new TimePicker($('#weight-time'), { label: 'Gewogen op', steps: [-60, -15, -5, 5] });
 const sheetMl = new AmountStepper($('#s-ml'));
 const activeMl = new AmountStepper($('#session-bottle'));
+
+// Show ml or fluid ounces in the bottle steppers and fields (Instellingen > Fles in).
+function applyUnits() {
+  const unit = U.isOz() ? { name: 'fl oz', ml: U.ML_PER_OZ[U.units().volume] } : { name: 'ml', ml: 1 };
+  sheetMl.setUnit(unit);
+  activeMl.setUnit(unit);
+  document.querySelectorAll('[data-vol-unit]').forEach(el => { el.textContent = unit.name; });
+}
+applyUnits();
 
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -315,7 +328,74 @@ function renderStatus() {
   $('#last-diaper-detail').textContent = diaper
     ? `${describe(diaper)}${isSuper(diaper) ? ' · superluier' : ''} om ${fmtTime(diaper.occurred_at)}`
     : 'Nog niets gelogd';
+  renderPooRow(diaper);
 }
+
+// ---------- poop colour ----------
+const isPoo = e => e?.type === 'diaper' && (e.kind === 'dirty' || e.kind === 'both');
+const POO_ASK = 2 * HOUR;   // ask for the colour this long after a poop diaper
+const POO_WARN = DAY;       // keep advice for a worrying colour on Vandaag this long
+const swatch = c => `<span class="poo-sw poo-${c.key}" style="--sw:${c.hex}"></span>`;
+const adviceFor = e => pooAdvice(pooOf(e), ageDays(e.occurred_at));
+
+// Below the diaper buttons: "Kleur?" swatches right after a poop diaper, or the advice for a worrying colour.
+function renderPooRow(diaper) {
+  const row = $('#poo-row');
+  const age = diaper ? Date.now() - new Date(diaper.occurred_at) : Infinity;
+  const key = isPoo(diaper) ? pooOf(diaper) : null;
+  const advice = key ? adviceFor(diaper) : null;
+  let html = '';
+  if (isPoo(diaper) && !key && age < POO_ASK) {
+    html = `<span class="poo-ask">Kleur?</span><span class="poo-swatches">${POO_COLORS.map(c =>
+      `<button type="button" class="poo-btn" data-poo="${c.key}" aria-label="${c.label}" title="${c.label}">${swatch(c)}</button>`).join('')}</span>`;
+  } else if (advice && advice.level !== 'ok' && age < POO_WARN) {
+    html = `<button type="button" class="poo-alert ${advice.level}" data-poo-open>${swatch(pooColor(key))}<span>${escapeHtml(advice.short)}</span>${icon('chevron-right')}</button>`;
+  }
+  row.hidden = !html;
+  row.dataset.id = diaper?.id || '';
+  if (row.dataset.html !== html) { row.dataset.html = html; row.innerHTML = html; }
+}
+$('#poo-row').addEventListener('click', async ev => {
+  const id = $('#poo-row').dataset.id;
+  const e = entries.find(x => x.id === id);
+  if (!e) return;
+  if (ev.target.closest('[data-poo-open]')) { openEntry(id); return; }
+  const btn = ev.target.closest('[data-poo]');
+  if (!btn) return;
+  try {
+    await patchEntry(id, { tags: withPoo(e.tags, btn.dataset.poo) });
+    const advice = adviceFor({ ...e, tags: withPoo(e.tags, btn.dataset.poo) });
+    // A worrying colour: open the sheet so the advice is read in full.
+    if (advice && advice.level !== 'ok') openEntry(id);
+    else toast(`Opgeslagen: ${pooColor(btn.dataset.poo).label.toLowerCase()} · ${advice.short.toLowerCase()}`);
+  } catch (err) { fail(err); }
+});
+
+// Colour choice in the diaper edit sheet.
+let editPoo = null;
+function renderEditPoo() {
+  const kind = $('#edit-kind [aria-pressed="true"]')?.dataset.kind;
+  const show = !!editing && editing.type === 'diaper' && (kind === 'dirty' || kind === 'both');
+  $('#edit-poo').hidden = !show;
+  if (!show) return;
+  $('#edit-poo-grid').innerHTML = POO_COLORS.map(c =>
+    `<button type="button" data-poo="${c.key}" aria-pressed="${c.key === editPoo}">${swatch(c)}<span>${c.label}</span></button>`).join('');
+  const advice = editPoo ? pooAdvice(editPoo, ageDays(editing.occurred_at)) : null;
+  const el = $('#edit-poo-advice');
+  el.hidden = !advice;
+  if (advice) {
+    el.className = `poo-advice ${advice.level}`;
+    el.innerHTML = `${escapeHtml(advice.text)}<small>Bron: ${POO_SOURCES.filter((s, i) => i === 0 || editPoo === 'pale').map(s =>
+      `<a href="${s.url}" target="_blank" rel="noopener">${escapeHtml(s.label)}</a>`).join(' en ')}. Twijfel je, bel dan altijd de huisarts.</small>`;
+  }
+}
+$('#edit-poo-grid').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-poo]');
+  if (!btn) return;
+  // Tap the chosen colour again to clear it.
+  editPoo = editPoo === btn.dataset.poo ? null : btn.dataset.poo;
+  renderEditPoo();
+});
 
 // Ring next to the last feed: fills up from the start of the last feed to the expected next one.
 function renderRing(feed) {
@@ -560,14 +640,15 @@ function renderDay() {
   const avgGap = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
   const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
   // Split the bottle total per milk type once both were given that day.
-  const mlLabel = mlBreast && !mlFormula && mlBreast === ml ? 'ml moedermelk'
-    : mlFormula && !mlBreast && mlFormula === ml ? 'ml kunstvoeding' : 'ml fles';
+  const vu = U.volUnit();
+  const mlLabel = mlBreast && !mlFormula && mlBreast === ml ? `${vu} moedermelk`
+    : mlFormula && !mlBreast && mlFormula === ml ? `${vu} kunstvoeding` : `${vu} fles`;
   const mlSplit = mlBreast && mlFormula
-    ? `<div class="stat wide"><span>Fles: <b>${mlBreast} ml</b> moedermelk · <b>${mlFormula} ml</b> kunstvoeding</span></div>` : '';
+    ? `<div class="stat wide"><span>Fles: <b>${U.vol(mlBreast)}</b> moedermelk · <b>${U.vol(mlFormula)}</b> kunstvoeding</span></div>` : '';
   $('#day-stats').innerHTML = list.some(e => !isWeight(e)) ? [
     stat(feeds.length, feeds.length === 1 ? 'voeding' : 'voedingen'),
     stat(`${leftMin}<small>/</small>${rightMin}`, 'min links/rechts'),
-    stat(ml, mlLabel),
+    stat(U.volNum(ml), mlLabel),
     stat(avgGap ? duration(avgGap) : '–', 'gem. tussen voedingen'),
     stat(wet, 'nat'),
     stat(dirty, 'poep'),
@@ -944,7 +1025,7 @@ function setSessionBottle(ml) {
   }, 700);
 }
 activeMl.onChange = setSessionBottle;
-activeMl.input.addEventListener('blur', () => { if (!bottleSave) renderActive(); });
+activeMl.onBlur = () => { if (!bottleSave) renderActive(); };
 
 async function setSessionMilk(milk) {
   const s = activeSession();
@@ -1112,7 +1193,7 @@ function setEditKind(kind) {
 }
 $('#edit-kind').addEventListener('click', ev => {
   const btn = ev.target.closest('[data-kind]');
-  if (btn) setEditKind(btn.dataset.kind);
+  if (btn) { setEditKind(btn.dataset.kind); renderEditPoo(); }
 });
 function openEntry(id) {
   const e = entries.find(x => x.id === id) || weights.find(x => x.id === id);
@@ -1125,9 +1206,11 @@ function openEntry(id) {
   $('#edit-super').hidden = e.type !== 'diaper';
   $('#edit-super-switch').checked = isSuper(e);
   setEditKind(e.kind);
+  editPoo = pooOf(e);
+  renderEditPoo();
   editPicker.set(e.occurred_at);
   $('#edit-amount-field').hidden = e.kind !== 'bottle';
-  $('#edit-amount').value = e.amount_ml ?? '';
+  $('#edit-amount').value = e.amount_ml ? String(U.toVol(e.amount_ml)).replace('.', ',') : '';
   $('#edit-note').value = e.note ?? '';
   showSheet($('#edit-dialog'));
 }
@@ -1150,7 +1233,12 @@ $('#edit-dialog').addEventListener('close', async () => {
       if (entry.type === 'diaper' && kind && kind !== entry.kind) patch.kind = kind;
       const sup = $('#edit-super-switch').checked;
       if (entry.type === 'diaper' && sup !== isSuper(entry)) patch.super_diaper = sup;
-      if (entry.kind === 'bottle') patch.amount_ml = Math.round(Number($('#edit-amount').value)) || null;
+      if (entry.type === 'diaper') {
+        // Only poop diapers keep a colour.
+        const poo = (patch.kind || entry.kind) === 'wet' ? null : editPoo;
+        if (poo !== pooOf(entry)) patch.tags = withPoo(entry.tags, poo);
+      }
+      if (entry.kind === 'bottle') patch.amount_ml = U.fromVol(U.parseNum($('#edit-amount').value)) || null;
       await patchEntry(entry.id, patch);
       toast(patch.super_diaper ? 'Superluier gelogd'
         : patch.kind ? `Opgeslagen: ${describe({ ...entry, ...patch })}` : 'Opgeslagen');
@@ -1160,39 +1248,27 @@ $('#edit-dialog').addEventListener('close', async () => {
 
 // ---------- weight ----------
 // Weighings are entries of type 'weight' with the weight in whole grams (weight_g).
-const gramFmt = new Intl.NumberFormat('nl-NL');
-const kgFmt = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 const shortDate = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
-const grams = g => `${gramFmt.format(g)} g`;
-const signedGrams = g => (g > 0 ? `+${grams(g)}` : g < 0 ? `−${grams(-g)}` : '±0 g');
+const grams = U.weight;
+const signedGrams = U.weightDiff;
+const axisFmt = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 2 });
+const kgFmt = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 const pctText = (part, whole) => new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 1, signDisplay: 'always' }).format((part / whole) * 100);
 let weightShowAll = false;
 let weightPoints = [];     // chart points of the current render, for tap-to-read
 let weightEditing = null;
 
-// "3850", "3.850", "3850 g" -> 3850 g; "3,85", "3.85", "3,85 kg" -> 3850 g. null when it can't be a baby's weight.
-export function parseWeight(text) {
-  let t = String(text || '').trim().toLowerCase().replace(/\s+/g, '');
-  if (!t) return null;
-  const kg = t.endsWith('kg');
-  t = t.replace(/kg$|g$/, '');
-  if (!/^\d+([.,]\d+)?$/.test(t)) return null;
-  // "3.850" (Dutch thousands dot, three digits after it) means grams, "3.85" means kilos.
-  if (!kg && /^\d{1,2}\.\d{3}$/.test(t)) t = t.replace('.', '');
-  let n = Number(t.replace(',', '.'));
-  if (kg || n < 30) n *= 1000;
-  n = Math.round(n);
-  return n >= 300 && n <= 30000 ? n : null;
-}
+const parseWeight = U.parseWeight;
 
 function previewWeight(showError = false) {
   const raw = $('#weight-input').value;
   const g = parseWeight(raw);
   const el = $('#weight-preview');
   el.classList.toggle('error', g == null && (showError === true || raw.trim().length > 0));
-  el.textContent = g != null ? `= ${grams(g)} (${kgFmt.format(g / 1000)} kg)`
-    : raw.trim() ? 'Dat lijkt geen gewicht. Typ bijvoorbeeld 3850 (gram) of 3,85 (kilo).'
-    : showError === true ? 'Vul het gewicht in.' : 'In gram of kilo, bijvoorbeeld 3850 of 3,85.';
+  const lb = U.isLb();
+  el.textContent = g != null ? (lb ? `= ${grams(g)} (${countFmt.format(g)} g)` : `= ${grams(g)} (${kgFmt.format(g / 1000)} kg)`)
+    : raw.trim() ? (lb ? 'Dat lijkt geen gewicht. Typ bijvoorbeeld 8 lb 8 oz, 8 8 of 8,5 (pound).' : 'Dat lijkt geen gewicht. Typ bijvoorbeeld 3850 (gram) of 3,85 (kilo).')
+    : showError === true ? 'Vul het gewicht in.' : lb ? 'In pound en ounce, bijvoorbeeld 8 lb 8 oz of 8 8.' : 'In gram of kilo, bijvoorbeeld 3850 of 3,85.';
 }
 
 // The first weighing on (or the day after) the birth date counts as the birth weight.
@@ -1225,7 +1301,7 @@ function renderWeight() {
     if (prev) {
       const diff = last.weight_g - prev.weight_g;
       const days = daysBetween(prev.occurred_at, last.occurred_at);
-      const perDay = days >= 1 ? ` · ${diff >= 0 ? '+' : '−'}${gramFmt.format(Math.round(Math.abs(diff) / days))} g per dag` : '';
+      const perDay = days >= 1 ? ` · ${U.weightPerDay(diff / days)} per dag` : '';
       rows.push(`<li><b>${signedGrams(diff)}</b> sinds vorige keer <span>(${daysText(days)})${perDay}</span></li>`);
     }
     const bw = birthWeight();
@@ -1270,8 +1346,9 @@ function renderWeightChart() {
   const t1 = Math.max(t0 + DAY, new Date(pts.at(-1).occurred_at).getTime());
   let lo = Math.min(...pts.map(p => p.weight_g));
   let hi = Math.max(...pts.map(p => p.weight_g));
-  // Nice gridlines every 250/500/1000 g, with a little room above and below.
-  const step = hi - lo > 3000 ? 1000 : hi - lo > 1200 ? 500 : hi - lo > 400 ? 250 : 100;
+  // Nice gridlines every 100/250/500/1000 g (or ¼, ½, 1, 2 lb), with a little room above and below.
+  const steps = U.isLb() ? [U.G_PER_LB / 4, U.G_PER_LB / 2, U.G_PER_LB, 2 * U.G_PER_LB] : [100, 250, 500, 1000];
+  const step = hi - lo > 3000 ? steps[3] : hi - lo > 1200 ? steps[2] : hi - lo > 400 ? steps[1] : steps[0];
   lo = Math.floor((lo - step * 0.3) / step) * step;
   hi = Math.ceil((hi + step * 0.3) / step) * step;
   const x = t => pad.l + ((t - t0) / (t1 - t0)) * (W - pad.l - pad.r);
@@ -1279,13 +1356,13 @@ function renderWeightChart() {
   weightPoints = pts.map(p => ({ e: p, x: x(new Date(p.occurred_at).getTime()), y: y(p.weight_g) }));
 
   let grid = '';
-  for (let g = lo; g <= hi; g += step) {
+  for (let g = lo; g <= hi + 1e-6; g += step) {
     grid += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(g)}" y2="${y(g)}"/>`;
-    grid += `<text class="axis" x="${pad.l - 6}" y="${y(g) + 4}" text-anchor="end">${kgFmt.format(g / 1000).replace(/0+$/, '').replace(/,$/, '')}</text>`;
+    grid += `<text class="axis" x="${pad.l - 6}" y="${y(g) + 4}" text-anchor="end">${axisFmt.format(U.chartWeight(g))}</text>`;
   }
   const dates = `<text class="axis" x="${pad.l}" y="${H - 6}">${escapeHtml(shortDate.format(new Date(t0)))}</text>`
     + `<text class="axis" x="${W - pad.r}" y="${H - 6}" text-anchor="end">${escapeHtml(shortDate.format(new Date(pts.at(-1).occurred_at)))}</text>`
-    + `<text class="axis unit" x="${pad.l - 6}" y="11" text-anchor="end">kg</text>`;
+    + `<text class="axis unit" x="${pad.l - 6}" y="11" text-anchor="end">${U.chartUnit()}</text>`;
   const line = `<polyline class="line" points="${weightPoints.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>`;
   const dots = weightPoints.map((p, i) => `<circle class="pt${i === weightPoints.length - 1 ? ' last' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/>`).join('');
   const html = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Gewicht in de tijd, ${pts.length} metingen">
@@ -1322,7 +1399,7 @@ function openWeight(id) {
   if (id && !e) return;
   weightEditing = e;
   $('#weight-title').textContent = e ? 'Weging aanpassen' : 'Gewicht invoeren';
-  $('#weight-input').value = e ? String(e.weight_g) : '';
+  $('#weight-input').value = e ? U.weightInputValue(e.weight_g) : '';
   weightPicker.max = new Date(Date.now() + 5 * MIN);
   weightPicker.set(e ? e.occurred_at : new Date().toISOString());
   $('#weight-note').value = e?.note ?? '';
@@ -1486,9 +1563,12 @@ function renderGrowthChart() {
     const lms = growth.lmsAt(sx, d);
     if (lms) samples.push({ d, kg: ZS.map(z => growth.kgAt(lms, z)) });
   }
-  const kgs = [...samples.flatMap(s => [s.kg[0], s.kg[4]]), ...data.filter(p => p.age <= xMax).map(p => p.e.weight_g / 1000)];
+  // Axis in kg or lb: band values come in kg, weighings in grams.
+  const disp = kg => U.chartWeight(kg * 1000);
+  for (const s of samples) s.kg = s.kg.map(disp);
+  const kgs = [...samples.flatMap(s => [s.kg[0], s.kg[4]]), ...data.filter(p => p.age <= xMax).map(p => U.chartWeight(p.e.weight_g))];
   const span = Math.max(...kgs) - Math.min(...kgs);
-  const step = span > 6 ? 2 : span > 2.5 ? 1 : 0.5;
+  const step = U.isLb() ? (span > 12 ? 4 : span > 5 ? 2 : 1) : (span > 6 ? 2 : span > 2.5 ? 1 : 0.5);
   const lo = Math.max(0, Math.floor(Math.min(...kgs) / step) * step);
   const hi = Math.ceil(Math.max(...kgs) / step) * step;
   const y = kg => pad.t + (1 - (kg - lo) / (hi - lo)) * (H - pad.t - pad.b);
@@ -1498,7 +1578,7 @@ function renderGrowthChart() {
   let grid = '';
   for (let kg = lo; kg <= hi + 1e-9; kg += step) {
     grid += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(kg)}" y2="${y(kg)}"/>`;
-    grid += `<text class="axis" x="${pad.l - 6}" y="${y(kg) + 4}" text-anchor="end">${kgFmt.format(kg).replace(/0+$/, '').replace(/,$/, '')}</text>`;
+    grid += `<text class="axis" x="${pad.l - 6}" y="${y(kg) + 4}" text-anchor="end">${axisFmt.format(kg)}</text>`;
   }
   // Age ticks: weeks while young, months later.
   let ticks = '';
@@ -1514,12 +1594,12 @@ function renderGrowthChart() {
       ticks += `<text class="axis" x="${x(mo * MONTH)}" y="${H - 6}" text-anchor="${mo ? 'middle' : 'start'}">${mo ? `${mo} mnd` : '0'}</text>`;
     }
   }
-  const unit = `<text class="axis unit" x="${pad.l - 6}" y="11" text-anchor="end">kg</text>`;
+  const unit = `<text class="axis unit" x="${pad.l - 6}" y="11" text-anchor="end">${U.chartUnit()}</text>`;
   const bands = `<polygon class="band in2" points="${band(0, 4)}"/><polygon class="band in1" points="${band(1, 3)}"/>`
     + `<polyline class="median" points="${pts(samples.map(s => [s.d, s.kg[2]]))}"/>`;
 
   const shown = data.filter(p => p.age <= xMax);
-  growthPoints = shown.map(p => ({ ...p, x: x(p.age), y: y(p.e.weight_g / 1000) }));
+  growthPoints = shown.map(p => ({ ...p, x: x(p.age), y: y(U.chartWeight(p.e.weight_g)) }));
   growthGeom = { H, pad };
   const line = growthPoints.length > 1 ? `<polyline class="line" points="${growthPoints.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>` : '';
   const dots = growthPoints.map(p => `<circle class="pt" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/>`).join('');
@@ -1743,6 +1823,7 @@ function openSettings(firstRun = false) {
   $('#settings-birth-time').value = b?.time || '';
   $('#settings-birth-date').max = localDate(new Date());
   setSexButtons(sex());
+  setUnitButtons(U.units());
   $('#share-block').hidden = !isShared;
   $('#local-note').hidden = isShared;
   if (isShared) {
@@ -1790,6 +1871,26 @@ $('#settings-sex').addEventListener('click', ev => {
   setSexButtons(btn.getAttribute('aria-pressed') === 'true' ? null : btn.dataset.sex);
 });
 
+// Units: per device, so they live in localStorage only.
+function setUnitButtons({ volume, weight }) {
+  for (const b of $('#settings-vol').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.vol === volume));
+  for (const b of $('#settings-wt').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.wt === weight));
+}
+$('#settings-vol').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-vol]');
+  if (b) setUnitButtons({ volume: b.dataset.vol, weight: $('#settings-wt [aria-pressed="true"]')?.dataset.wt });
+});
+$('#settings-wt').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-wt]');
+  if (b) setUnitButtons({ volume: $('#settings-vol [aria-pressed="true"]')?.dataset.vol, weight: b.dataset.wt });
+});
+function saveUnits() {
+  const volume = $('#settings-vol [aria-pressed="true"]')?.dataset.vol || 'ml';
+  const weight = $('#settings-wt [aria-pressed="true"]')?.dataset.wt || 'kg';
+  U.setUnits({ volume, weight });
+  applyUnits();
+}
+
 async function saveSex() {
   const value = $('#settings-sex [aria-pressed="true"]')?.dataset.sex || null;
   if (value === sex()) return;
@@ -1819,6 +1920,7 @@ $('#settings-dialog').addEventListener('close', async () => {
   const hours = Number($('#settings-interval').value);
   if (hours >= 1 && hours <= 8) safeSet(INTERVAL_KEY, String(hours));
   const name = $('#settings-name').value.trim();
+  saveUnits();
   await saveBirth();
   await saveSex();
   if (!isShared) { safeSet(NAME_KEY, name); render(); return; }
