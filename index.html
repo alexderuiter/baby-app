@@ -48,6 +48,9 @@
     <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
     <symbol id="i-trending-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-cry" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
     <!-- App logo: "h" with teat cutout -->
     <symbol id="logo" viewBox="0 0 120 120"><path fill="currentColor" fill-rule="evenodd" transform="translate(11.47 1.97) scale(0.3014)" d="M 21,71 A 51,51 0 0 1 72,20 H 77 A 51,51 0 0 1 128,71 V 120 C 146,109 164,102 191,102 C 252,102 301,145 301,209 V 320 A 45,45 0 0 1 256,365 H 255 A 45,45 0 0 1 210,320 V 283 A 33,33 0 0 0 177,250 H 141 A 33,33 0 0 0 108,283 V 321.5 A 43.5,43.5 0 0 1 64.5,365 A 43.5,43.5 0 0 1 21,321.5 Z M 159,166 C 170,166 178,175 178,186 V 192 C 178,200 182,203 190,207 C 199,211.5 203,218 203,226 C 203,234 198,238 190,238 H 128 C 120,238 115,234 115,226 C 115,218 119,211.5 128,207 C 136,203 140,200 140,192 V 186 C 140,175 148,166 159,166 Z"/></symbol>
@@ -203,6 +206,40 @@
         <div class="poo-row" id="poo-row" hidden></div>
       </article>
 
+      <article class="widget cry-widget" id="cry-card">
+        <div class="cry-idle" id="cry-idle">
+          <div class="cry-info">
+            <h2 class="w-label"><span class="chip-ic cry"><svg class="i" aria-hidden="true"><use href="#i-cry"/></svg></span>Huilbui</h2>
+            <p class="detail" id="cry-today">Alleen voor hevige huilbuien</p>
+          </div>
+          <p class="cry-q">Huilt nu. Begon:</p>
+          <div class="cry-starts" id="cry-starts" role="group" aria-label="Huilbui starten: wanneer begon het?">
+            <button type="button" data-ago="0">Nu</button>
+            <button type="button" data-ago="5">5 min<small>geleden</small></button>
+            <button type="button" data-ago="10">10 min<small>geleden</small></button>
+            <button type="button" data-ago="15">15 min<small>geleden</small></button>
+            <button type="button" data-ago="30">30 min<small>geleden</small></button>
+          </div>
+          <button type="button" class="link-btn subtle cry-past" id="cry-past"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg>Al voorbij? Achteraf invoeren</button>
+        </div>
+        <div class="cry-running" id="cry-running" hidden>
+          <div class="cry-head">
+            <h2 class="w-label"><span class="chip-ic cry"><svg class="i" aria-hidden="true"><use href="#i-cry"/></svg></span>Huilbui bezig</h2>
+            <button type="button" class="pill-btn" id="cry-edit">Aanpassen</button>
+          </div>
+          <p class="cry-clock"><b id="cry-clock">0:00</b><span class="muted" id="cry-since"></span></p>
+          <div class="cry-earlier" role="group" aria-label="Begon eerder">
+            <span>Begon eerder?</span>
+            <button type="button" data-earlier="5">−5 min</button>
+            <button type="button" data-earlier="10">−10</button>
+            <button type="button" data-earlier="15">−15</button>
+          </div>
+          <p class="cry-q">Wat zie je? <small>(tik aan, mag ook later)</small></p>
+          <div class="chips" id="cry-live-signs"></div>
+          <button type="button" class="btn-ink" id="cry-stop"><svg class="i" aria-hidden="true"><use href="#i-circle-check"/></svg>Huilen is gestopt</button>
+        </div>
+      </article>
+
       <div class="widget-grid">
         <article class="widget vit-widget">
           <h2 class="w-label"><span class="chip-ic vit"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg></span>Vitamines</h2>
@@ -242,6 +279,27 @@
         <div class="widget bar-widget" id="day-bar-wrap"><div class="day-bar" id="day-bar" aria-hidden="true"></div></div>
         <ol id="timeline" class="timeline"></ol>
         <p id="timeline-empty" class="empty">Nog niets gelogd op deze dag.</p>
+      </section>
+
+      <section class="cry-overview" id="cry-overview" aria-label="Huilbuien" hidden>
+        <div class="panel-head">
+          <h2 class="section-title">Huilbuien</h2>
+          <div class="seg small" id="cry-range" role="group" aria-label="Periode">
+            <button type="button" data-days="7" aria-pressed="true">7 dagen</button>
+            <button type="button" data-days="21" aria-pressed="false">3 weken</button>
+          </div>
+        </div>
+        <div class="widget cry-sum-card">
+          <div class="cry-bars" id="cry-bars" role="img"></div>
+          <div class="cry-stats" id="cry-stats"></div>
+          <div class="cry-top-list" id="cry-top"></div>
+          <div class="cry-actions">
+            <button type="button" class="pill-btn ink" id="cry-share"><svg class="i" aria-hidden="true"><use href="#i-share"/></svg>Overzicht voor de huisarts</button>
+            <button type="button" class="link-btn subtle" id="cry-add-past"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg>Eerdere huilbui</button>
+          </div>
+        </div>
+        <button type="button" class="link-btn subtle cry-when-btn" id="cry-when" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Wanneer bel je de huisarts?</button>
+        <div class="widget cry-advice" id="cry-advice" hidden></div>
       </section>
 
       <section class="notes" aria-label="Notitie">
@@ -339,6 +397,7 @@
         <button type="button" class="quick-tile" data-quick="diaper"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span><b>Luier</b></button>
         <button type="button" class="quick-tile" data-quick="weight"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span><b>Gewicht</b></button>
         <button type="button" class="quick-tile" data-quick="note"><span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><b>Notitie</b></button>
+        <button type="button" class="quick-tile wide" data-quick="cry"><span class="chip-ic cry"><svg class="i" aria-hidden="true"><use href="#i-cry"/></svg></span><span><b id="quick-cry-title">Huilbui</b><small id="quick-cry-sub">Hevig huilen: start de timer</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="alcohol"><span class="chip-ic alc"><svg class="i" aria-hidden="true"><use href="#i-wine"/></svg></span><span><b>Glas alcohol</b><small>Aftellen tot borstvoeding weer kan</small></span></button>
       </div>
       <div class="quick-alc" id="quick-alc" hidden>
@@ -438,6 +497,47 @@
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="secondary">Annuleren</button>
         <button value="save" class="primary">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Crying spell: finish, edit or enter afterwards -->
+  <dialog id="cry-dialog" class="sheet">
+    <form method="dialog" id="cry-form">
+      <h2 id="cry-title" tabindex="-1" autofocus>Huilbui</h2>
+      <div class="tp-pair">
+        <div id="c-start"></div>
+        <div id="c-end"></div>
+      </div>
+      <div class="cry-durs" id="c-durs" role="group" aria-label="Duurde ongeveer">
+        <span>Duurde ongeveer</span>
+        <div>
+          <button type="button" data-dur="10">10 min</button>
+          <button type="button" data-dur="20">20</button>
+          <button type="button" data-dur="30">30</button>
+          <button type="button" data-dur="45">45</button>
+          <button type="button" data-dur="60">1 uur</button>
+          <button type="button" data-dur="90">1,5 uur</button>
+        </div>
+      </div>
+      <p class="muted small" id="c-duration"></p>
+      <fieldset class="tags">
+        <legend>Wat zag je?</legend>
+        <div class="chips" id="c-signs"></div>
+      </fieldset>
+      <p class="poo-advice urgent" id="c-odd-advice" hidden></p>
+      <fieldset class="tags">
+        <legend>Wat hielp?</legend>
+        <div class="chips" id="c-help"></div>
+      </fieldset>
+      <label class="field">Notitie
+        <input type="text" id="c-note" maxlength="500" placeholder="Optioneel, bijv. na het badje">
+      </label>
+      <div class="sheet-actions">
+        <button value="delete" formnovalidate class="danger" id="c-delete">Verwijderen</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Annuleren</button>
+        <button value="save" class="primary" id="c-save">Opslaan</button>
       </div>
     </form>
   </dialog>
