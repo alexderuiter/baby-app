@@ -916,3 +916,34 @@ main { padding-bottom: 28px; }
 .bouts-head { margin: 0 0 6px; font-weight: 700; }
 .bouts ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .bouts li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) auto; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Poop colour: swatches below the diaper buttons, a grid in the edit sheet, and the advice */
+:root { --care: #B5382B; --care-soft: #FBE7E4; }
+@media (prefers-color-scheme: dark) { :root { --care: #F2A196; --care-soft: #3A2220; } }
+.diaper-widget { flex-wrap: wrap; }
+.poo-row { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; margin-top: 2px; }
+.poo-row[hidden] { display: none; }
+.poo-ask { font-weight: 700; font-size: .9rem; color: var(--muted); }
+.poo-swatches { display: flex; gap: 4px; flex: 1; justify-content: space-between; max-width: 300px; }
+.poo-btn { background: none; border: 0; padding: 5px; border-radius: 50%; min-width: 0; display: inline-flex; }
+.poo-sw { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); flex: none; }
+@media (prefers-color-scheme: dark) { .poo-sw { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); } }
+.poo-alert { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--care-soft); color: var(--care); border: 0; border-radius: 14px; padding: 10px 12px; font: inherit; font-weight: 700; font-size: .92rem; }
+.poo-alert span:not(.poo-sw) { flex: 1; }
+.poo-alert .poo-sw { width: 20px; height: 20px; }
+.poo-alert .i { width: 18px; height: 18px; }
+.poo-field { display: grid; gap: 8px; }
+.poo-field[hidden] { display: none; }
+.poo-q { font-weight: 600; font-size: .9rem; }
+.poo-q small { font-weight: 400; color: var(--muted); }
+.poo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.poo-grid button { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: .9rem; font-weight: 600; text-align: left; min-width: 0; }
+.poo-grid button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poo-grid .poo-sw { width: 20px; height: 20px; }
+.poo-grid button[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.poo-advice { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--diaper-soft); color: var(--text); font-size: .92rem; line-height: 1.4; }
+.poo-advice[hidden] { display: none; }
+.poo-advice.call, .poo-advice.urgent { background: var(--care-soft); }
+.poo-advice.urgent { font-weight: 600; }
+.poo-advice small { display: block; margin-top: 6px; color: var(--muted); font-size: .78rem; font-weight: 400; }
+.poo-advice a { color: inherit; }

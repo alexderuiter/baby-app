@@ -200,6 +200,7 @@
           <button class="big-btn diaper" data-type="diaper" data-kind="dirty"><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg><span>Poep</span></button>
           <button class="big-btn diaper" data-type="diaper" data-kind="both"><span class="pair"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg></span><span>Beide</span></button>
         </div>
+        <div class="poo-row" id="poo-row" hidden></div>
       </article>
 
       <div class="widget-grid">
@@ -415,14 +416,19 @@
         <button type="button" data-kind="dirty"><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg>Poep</button>
         <button type="button" data-kind="both"><span class="pair"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg></span>Beide</button>
       </div>
+      <div class="poo-field" id="edit-poo" hidden>
+        <span class="poo-q" id="edit-poo-label">Kleur van de poep <small>(mag leeg)</small></span>
+        <div class="poo-grid" id="edit-poo-grid" role="group" aria-labelledby="edit-poo-label"></div>
+        <p class="poo-advice" id="edit-poo-advice" hidden></p>
+      </div>
       <label class="super-toggle" id="edit-super">
         <span class="super-ic"><svg class="i" aria-hidden="true"><use href="#i-zap"/></svg></span>
         <span class="t"><b>Superluier</b><small>Tijdens het verschonen ging het nog een keer mis</small></span>
         <input type="checkbox" role="switch" id="edit-super-switch"><span class="sw" aria-hidden="true"></span>
       </label>
       <div id="edit-time"></div>
-      <label class="field" id="edit-amount-field">Hoeveelheid (ml)
-        <input type="number" id="edit-amount" inputmode="numeric" min="1" max="999">
+      <label class="field" id="edit-amount-field"><span>Hoeveelheid (<span data-vol-unit>ml</span>)</span>
+        <input type="text" id="edit-amount" inputmode="decimal" autocomplete="off">
       </label>
       <label class="field">Notitie
         <input type="text" id="edit-note" maxlength="500" placeholder="Optioneel">
@@ -501,6 +507,20 @@
           <button type="button" data-sex="boy" aria-pressed="false">Jongen</button>
         </div>
         <small>Voor de groeicurve: die is voor meisjes en jongens anders.</small>
+      </div>
+      <div class="field">
+        <span id="settings-vol-label">Fles in</span>
+        <div class="seg three" id="settings-vol" role="group" aria-labelledby="settings-vol-label">
+          <button type="button" data-vol="ml" aria-pressed="false">ml</button>
+          <button type="button" data-vol="us" aria-pressed="false">fl oz (VS)</button>
+          <button type="button" data-vol="uk" aria-pressed="false">fl oz (VK)</button>
+        </div>
+        <span id="settings-wt-label">Gewicht in</span>
+        <div class="seg" id="settings-wt" role="group" aria-labelledby="settings-wt-label">
+          <button type="button" data-wt="kg" aria-pressed="false">kg en gram</button>
+          <button type="button" data-wt="lb" aria-pressed="false">lb en oz</button>
+        </div>
+        <small>Alleen op deze telefoon. Een Amerikaanse fl oz is 29,6 ml, een Britse 28,4 ml.</small>
       </div>
       <label class="field">Voedingsinterval (uur)
         <input type="number" id="settings-interval" inputmode="decimal" min="1" max="8" step="0.5">
