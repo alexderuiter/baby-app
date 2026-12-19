@@ -407,8 +407,8 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; ma
 .weight-row .what b { font-variant-numeric: tabular-nums; }
 .weight-row .what small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .weight-row .gap { color: var(--muted); font-size: .85rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#weight-more { margin-top: 2px; }
-#weight-preview.error { color: var(--danger); }
+#weight-more, #length-more { margin-top: 2px; }
+#weight-preview.error, #length-preview.error { color: var(--danger); }
 .entry.weight .dot { background: var(--weight-soft); color: var(--weight); }
 /* ---------- daily note (between the day overview and weight) ---------- */
 .field textarea { font: inherit; font-weight: 400; font-size: 1rem; line-height: 1.45; color: var(--text); resize: vertical; min-height: 7.5em; }
@@ -869,14 +869,17 @@ body { overflow-x: hidden; overflow-x: clip; }
 .sheet.kb-open form { padding-bottom: 20px; }
 .sheet.kb-open .sheet-actions { margin-bottom: -20px; padding-bottom: 12px; }
 
-/* Groeicurve (TNO weight-for-age bands) */
+/* Groeicurve (GGD/TNO bands for weight and length) */
 .growth-card { display: grid; gap: 10px; }
 .growth-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .growth-head h2 { margin: 0; font-size: 1.1rem; font-weight: 800; letter-spacing: -.01em; }
 .growth-head .seg { flex: none; }
 .growth-head .seg button { padding: 6px 12px; font-size: .82rem; }
 .growth-head .seg button[aria-pressed="true"] { color: var(--weight); }
+.head-actions { display: flex; gap: 8px; }
+.growth-metric button[aria-pressed="true"] { color: var(--weight); }
 .growth-summary { margin: 0; font-size: .92rem; line-height: 1.45; }
+.growth-chart .band.in3 { fill: var(--weight); fill-opacity: .05; }
 .growth-chart .band.in2 { fill: var(--weight); fill-opacity: .08; }
 .growth-chart .band.in1 { fill: var(--weight); fill-opacity: .14; }
 .growth-chart .median { fill: none; stroke: var(--weight); stroke-opacity: .45; stroke-width: 1.5; stroke-dasharray: 4 4; }
@@ -885,16 +888,19 @@ body { overflow-x: hidden; overflow-x: clip; }
 .growth-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; color: var(--muted); }
 .growth-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .growth-legend .sw { display: inline-block; width: 16px; height: 10px; border-radius: 3px; background: var(--weight); }
-.growth-legend .sw.in2 { opacity: .12; }
-.growth-legend .sw.in1 { opacity: .22; }
+.growth-legend .sw.in3 { opacity: .06; }
+.growth-legend .sw.in2 { opacity: .13; }
+.growth-legend .sw.in1 { opacity: .26; }
 .growth-legend .sw.mid { height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--weight); opacity: .6; }
 .growth-source { margin: 0; font-size: .78rem; line-height: 1.4; color: var(--muted); }
 .growth-source:empty { display: none; }
 @media (prefers-color-scheme: dark) {
+  .growth-chart .band.in3 { fill-opacity: .08; }
   .growth-chart .band.in2 { fill-opacity: .12; }
   .growth-chart .band.in1 { fill-opacity: .22; }
-  .growth-legend .sw.in2 { opacity: .18; }
-  .growth-legend .sw.in1 { opacity: .32; }
+  .growth-legend .sw.in3 { opacity: .1; }
+  .growth-legend .sw.in2 { opacity: .2; }
+  .growth-legend .sw.in1 { opacity: .4; }
 }
 
 /* App shell (Dec 2026): the page itself never scrolls. Only #scroller scrolls, and the tab bar is an
