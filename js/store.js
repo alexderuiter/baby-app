@@ -1,6 +1,7 @@
 // Data access. Both backends share one interface:
 //   list() -> Promise<Entry[]> (newest first, the most recent LIMIT entries)
 //   listWeights() -> Promise<Entry[]> (every weighing, newest first; they are rare, so all of them)
+//   listLengths() -> Promise<Entry[]> (every length measurement, newest first, like weighings)
 //   listNotes() -> Promise<Entry[]> (every daily note, newest first; one per day at most)
 //   listCries() -> Promise<Entry[]> (crying spells of the last 5 weeks, newest first, for the overview)
 //   add(entry) -> Promise<Entry>
@@ -8,7 +9,7 @@
 //   remove(id) -> Promise<void>
 //   subscribe(onChange) -> unsubscribe()   onChange fires when another device/tab changed data
 //
-// Entry: { id, space_id, type: 'feed'|'diaper'|'vitamin'|'bath'|'weight'|'note'|'alcohol'|'cry', kind, amount_ml, weight_g, note,
+// Entry: { id, space_id, type: 'feed'|'diaper'|'vitamin'|'bath'|'weight'|'length'|'note'|'alcohol'|'cry', kind, amount_ml, weight_g, length_mm, note,
 //          created_by (name), created_by_user (account id, shared mode), occurred_at, created_at }
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { safeGet, safeSet } from './space.js';
@@ -34,7 +35,7 @@ function openLocalStore(spaceId) {
     try { return JSON.parse(safeGet(key) || '[]'); } catch { return []; }
   };
   // Keep the newest 2000 entries, plus every weighing and daily note (those matter long-term).
-  const keep = e => e.type === 'weight' || e.type === 'note' || e.type === 'bath' || e.type === 'cry';
+  const keep = e => e.type === 'weight' || e.type === 'length' || e.type === 'note' || e.type === 'bath' || e.type === 'cry';
   const write = list => {
     const sorted = sortNewestFirst(list);
     const recent = new Set(sorted.slice(0, 2000));
@@ -44,6 +45,7 @@ function openLocalStore(spaceId) {
   return {
     async list() { return sortNewestFirst(read()).slice(0, LIMIT); },
     async listWeights() { return sortNewestFirst(read().filter(e => e.type === 'weight')); },
+    async listLengths() { return sortNewestFirst(read().filter(e => e.type === 'length')); },
     async listNotes() { return sortNewestFirst(read().filter(e => e.type === 'note')); },
     async listBaths() { return sortNewestFirst(read().filter(e => e.type === 'bath')).slice(0, 50); },
     async listCries() {
@@ -107,6 +109,13 @@ async function openSupabaseStore(spaceId, { userId } = {}) {
       return check(await db.from('entries').select('*')
         .eq('space_id', spaceId)
         .eq('type', 'weight')
+        .order('occurred_at', { ascending: false })
+        .limit(1000));
+    },
+    async listLengths() {
+      return check(await db.from('entries').select('*')
+        .eq('space_id', spaceId)
+        .eq('type', 'length')
         .order('occurred_at', { ascending: false })
         .limit(1000));
     },

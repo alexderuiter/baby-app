@@ -39,6 +39,7 @@
     <symbol id="i-beer" viewBox="0 0 24 24"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/></symbol>
     <symbol id="i-martini" viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M12 11v11"/><path d="m19 3-7 8-7-8Z"/></symbol>
     <symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
     <symbol id="i-sticky-note" viewBox="0 0 24 24"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></symbol>
@@ -315,7 +316,10 @@
     <section class="panel" id="panel-groei" data-panel="groei" aria-label="Groei" hidden>
       <div class="panel-head">
         <h1 class="panel-title">Groei</h1>
-        <button type="button" class="pill-btn ink" id="add-weight-top"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Gewicht</button>
+        <div class="head-actions">
+          <button type="button" class="pill-btn ink" id="add-weight-top"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Gewicht</button>
+          <button type="button" class="pill-btn ink" id="add-length-top"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Lengte</button>
+        </div>
       </div>
       <section class="weight" aria-label="Gewicht">
         <article class="weight-card" id="weight-card">
@@ -330,6 +334,18 @@
           <div class="weight-chart" id="weight-chart" hidden></div>
           <button type="button" class="secondary weight-add" id="add-weight"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Gewicht invoeren</button>
         </article>
+        <article class="weight-card" id="length-card">
+          <div class="weight-head">
+            <span class="badge"><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg></span>
+            <div class="weight-now">
+              <b id="length-now">Nog niet gemeten</b>
+              <span id="length-when"></span>
+            </div>
+          </div>
+          <ul class="weight-trend" id="length-trend"></ul>
+          <div class="weight-chart" id="length-chart" hidden></div>
+          <button type="button" class="secondary weight-add" id="add-length"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Lengte invoeren</button>
+        </article>
         <article class="growth-card widget" id="growth-card" aria-labelledby="growth-title">
           <div class="growth-head">
             <h2 id="growth-title">Groeicurve</h2>
@@ -338,18 +354,25 @@
               <button type="button" data-range="all" aria-pressed="false">15 mnd</button>
             </div>
           </div>
+          <div class="seg growth-metric" id="growth-metric" role="group" aria-label="Groeicurve van">
+            <button type="button" data-metric="weight" aria-pressed="true">Gewicht</button>
+            <button type="button" data-metric="length" aria-pressed="false">Lengte</button>
+          </div>
           <p class="growth-summary" id="growth-summary"></p>
           <div class="weight-chart growth-chart" id="growth-chart" hidden></div>
           <ul class="growth-legend" id="growth-legend" hidden>
             <li><i class="sw mid"></i>Gemiddeld</li>
             <li><i class="sw in1"></i>2 op 3 baby's</li>
             <li><i class="sw in2"></i>95% van de baby's</li>
+            <li><i class="sw in3"></i>99% van de baby's</li>
           </ul>
           <button type="button" class="secondary" id="growth-setup" hidden>Instellingen openen</button>
           <p class="growth-source" id="growth-source"></p>
         </article>
-        <ol class="weight-list widget" id="weight-list" aria-label="Alle metingen" hidden></ol>
+        <ol class="weight-list widget" id="weight-list" aria-label="Alle wegingen" hidden></ol>
         <button type="button" class="link-btn subtle" id="weight-more" hidden></button>
+        <ol class="weight-list widget" id="length-list" aria-label="Alle lengtemetingen" hidden></ol>
+        <button type="button" class="link-btn subtle" id="length-more" hidden></button>
       </section>
     </section>
 
@@ -396,7 +419,8 @@
         <button type="button" class="quick-tile" data-quick="past"><span class="chip-ic feed"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg></span><b>Eerdere voeding</b></button>
         <button type="button" class="quick-tile" data-quick="diaper"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span><b>Luier</b></button>
         <button type="button" class="quick-tile" data-quick="weight"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span><b>Gewicht</b></button>
-        <button type="button" class="quick-tile" data-quick="note"><span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><b>Notitie</b></button>
+        <button type="button" class="quick-tile" data-quick="length"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg></span><b>Lengte</b></button>
+        <button type="button" class="quick-tile wide" data-quick="note"><span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><span><b>Notitie</b><small>Hoe ging de dag?</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="cry"><span class="chip-ic cry"><svg class="i" aria-hidden="true"><use href="#i-cry"/></svg></span><span><b id="quick-cry-title">Huilbui</b><small id="quick-cry-sub">Hevig huilen: start de timer</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="alcohol"><span class="chip-ic alc"><svg class="i" aria-hidden="true"><use href="#i-wine"/></svg></span><span><b>Glas alcohol</b><small>Aftellen tot borstvoeding weer kan</small></span></button>
       </div>
@@ -538,6 +562,27 @@
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="secondary">Annuleren</button>
         <button value="save" class="primary" id="c-save">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Length measurement: enter or edit -->
+  <dialog id="length-dialog" class="sheet">
+    <form method="dialog" id="length-form">
+      <h2 id="length-title" tabindex="-1" autofocus>Lengte invoeren</h2>
+      <label class="field">Lengte
+        <input type="text" id="length-input" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="bijv. 50,6">
+        <small id="length-preview" aria-live="polite"></small>
+      </label>
+      <div id="length-time"></div>
+      <label class="field">Notitie
+        <input type="text" id="length-note" maxlength="500" placeholder="Optioneel, bijv. consultatiebureau">
+      </label>
+      <div class="sheet-actions">
+        <button value="delete" formnovalidate class="danger" id="length-delete">Verwijderen</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Annuleren</button>
+        <button value="save" class="primary">Opslaan</button>
       </div>
     </form>
   </dialog>
