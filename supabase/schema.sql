@@ -48,7 +48,7 @@ create index if not exists invites_space_idx on public.invites (space_id);
 create table if not exists public.entries (
   id              uuid primary key default gen_random_uuid(),
   space_id        uuid not null references public.spaces (id) on delete cascade,
-  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'length', 'note', 'alcohol', 'cry')),
+  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'length', 'temp', 'note', 'alcohol', 'cry')),
   kind            text not null check (
                     -- 'session' = a feeding session (left/right/bottle are older single entries)
                     (type = 'feed'   and kind in ('session', 'left', 'right', 'bottle')) or
@@ -59,6 +59,8 @@ create table if not exists public.entries (
                     (type = 'weight'  and kind = 'weight') or
                     -- each time the baby was measured, length in length_mm
                     (type = 'length'  and kind = 'length') or
+                    -- body temperature in temp_c; kind = where it was measured
+                    (type = 'temp'    and kind in ('rectal', 'ear', 'armpit', 'forehead', 'mouth')) or
                     -- daily note (one per day, at 12:00), text in note, tags in tags
                     (type = 'note'    and kind = 'day') or
                     -- bath or shower, one per day each
@@ -81,6 +83,8 @@ create table if not exists public.entries (
   weight_g         integer check (weight_g is null or weight_g between 300 and 30000),
   -- Length measurements: whole millimetres.
   length_mm        integer check (length_mm is null or length_mm between 250 and 1300),
+  -- Body temperature: degrees Celsius, one decimal.
+  temp_c           numeric(3, 1) check (temp_c is null or temp_c between 30 and 45),
   -- Superluier: it went wrong once more during the diaper change (just for fun).
   super_diaper     boolean not null default false,
   -- Who logged it: the account, plus their name at that moment (kept if they leave).
@@ -187,7 +191,7 @@ revoke insert on public.invites from anon, authenticated;
 grant  insert (token, space_id) on public.invites to authenticated;
 revoke update on public.entries from anon, authenticated;
 grant  update (kind, amount_ml, note, occurred_at, ended_at, left_sec, right_sec,
-                timer_side, timer_started_at, tags, weight_g, length_mm, super_diaper) on public.entries to authenticated;
+                timer_side, timer_started_at, tags, weight_g, length_mm, temp_c, super_diaper) on public.entries to authenticated;
 
 do $$
 declare p record;
