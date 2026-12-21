@@ -4,6 +4,7 @@ import { TimePicker, AmountStepper } from './pickers.js';
 import * as growth from './growth.js';
 import * as U from './units.js';
 import { POO_COLORS, POO_SOURCES, pooOf, pooColor, withPoo, pooAdvice } from './poop.js';
+import { TEMP_METHODS, TEMP_SOURCES, tempMethod, tempText, parseTemp, tempAdvice } from './temp.js';
 import { CRY_SIGNS, CRY_HELP, CRY_SOURCES, signsOf, helpOf, cryTags, cryDays, topKeys } from './cry.js';
 
 const $ = sel => document.querySelector(sel);
@@ -113,6 +114,7 @@ const isGrowth = e => isWeight(e) || isLength(e); // measurements: no part of th
 const isNote = e => e.type === 'note';
 const isAlcohol = e => e.type === 'alcohol';
 const isCry = e => e.type === 'cry';
+const isTemp = e => e.type === 'temp';
 const isSession = e => e.type === 'feed' && e.kind === 'session';
 const isRunning = e => isSession(e) && !e.ended_at;
 
@@ -134,13 +136,16 @@ const isSuper = e => e.type === 'diaper' && !!e.super_diaper;
 function describe(e) {
   if (isWeight(e)) return `Gewicht · ${grams(e.weight_g)}`;
   if (isLength(e)) return `Lengte · ${cm(e.length_mm)}`;
+  if (isTemp(e)) return `Temperatuur · ${tempText(e.temp_c)}${tempMethod(e.kind) ? ` ${tempMethod(e.kind).label.toLowerCase()}` : ''}`;
   if (isCry(e)) return e.ended_at ? `Huilbui · ${cryDur(new Date(e.ended_at) - new Date(e.occurred_at))}` : 'Huilbui';
   if (isSession(e)) {
     const parts = [];
-    const l = minutes(sideSeconds(e, 'left'));
-    const r = minutes(sideSeconds(e, 'right'));
-    if (l) parts.push(`L ${l} min`);
-    if (r) parts.push(`R ${r} min`);
+    // Breast minutes in the order they were given: the side the feed began with comes first.
+    const mins = { left: minutes(sideSeconds(e, 'left')), right: minutes(sideSeconds(e, 'right')) };
+    const first = firstSideOf(e);
+    const order = first === 'right' ? ['right', 'left'] : ['left', 'right'];
+    const given = order.filter(side => mins[side]);
+    given.forEach((side, i) => parts.push(`${first && given.length > 1 ? (i === 0 ? 'eerst ' : 'dan ') : ''}${side === 'left' ? 'L' : 'R'} ${mins[side]} min`));
     if (e.amount_ml) {
       const milk = milkOf(e);
       parts.push(`fles ${U.vol(e.amount_ml)}${milk ? ` ${MILK[milk].toLowerCase()}` : ''}`);
@@ -173,6 +178,7 @@ const endPicker = new TimePicker($('#s-end'), { label: 'Einde', nullable: true }
 const editPicker = new TimePicker($('#edit-time'), { label: 'Tijd' });
 const weightPicker = new TimePicker($('#weight-time'), { label: 'Gewogen op', steps: [-60, -15, -5, 5] });
 const lengthPicker = new TimePicker($('#length-time'), { label: 'Gemeten op', steps: [-60, -15, -5, 5] });
+const tempPicker = new TimePicker($('#temp-time'), { label: 'Gemeten om', steps: [-60, -15, -5, 5] });
 const sheetMl = new AmountStepper($('#s-ml'));
 const activeMl = new AmountStepper($('#session-bottle'));
 
@@ -272,6 +278,18 @@ const boutsOf = e => (e?.tags || []).filter(t => t.startsWith(BOUT)).map(t => {
   const [, side, at, sec] = t.split('|');
   return { side, at, sec: Number(sec) || 0 };
 }).sort((a, b) => new Date(a.at) - new Date(b.at));
+// The breast a feed began with: chosen by hand in the feed sheet (tag "first_left"/"first_right"),
+// else the side of the first timed stretch, else the side whose timer is running now.
+// Null for feeds without timer history (entered afterwards, or logged before the stretches were kept).
+const FIRST_TAGS = ['first_left', 'first_right'];
+function firstSideOf(e) {
+  const t = (e?.tags || []).find(x => FIRST_TAGS.includes(x));
+  if (t) return t.slice(6);
+  const b = boutsOf(e)[0];
+  if (b) return b.side;
+  return e?.timer_side || null;
+}
+const withFirst = (tags, side) => [...(tags || []).filter(t => !FIRST_TAGS.includes(t)), ...(side ? [`first_${side}`] : [])];
 // The running stretch as a bout tag, or nothing when no timer runs (or it ran under 5 s, a mis-tap).
 function runningBout(s) {
   if (!s.timer_side || !s.timer_started_at) return [];
@@ -292,6 +310,7 @@ function render() {
   renderAlcohol();
   renderActive();
   renderCry();
+  renderTemp();
   renderCryOverview();
   renderVitamins();
   renderWash();
@@ -438,7 +457,7 @@ function renderToday() {
 }
 
 const initial = name => escapeHtml((name || '?').trim().charAt(0).toUpperCase() || '?');
-const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', length: 'lengte', note: 'notitie', alcohol: 'glas', cry: 'huilbui' };
+const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', length: 'lengte', temp: 'temperatuur', note: 'notitie', alcohol: 'glas', cry: 'huilbui' };
 const AVATAR_TONES = ['ink', 'teal', 'coral', 'indigo', 'amber'];
 
 // Samen tab: the baby, the caregivers and a few settings at a glance.
@@ -612,7 +631,9 @@ function renderActive() {
       stateEl.dataset.on = String(on);
       stateEl.innerHTML = on ? `${icon('pause')}Pauze` : `${icon('play')}Start`;
     }
-    document.querySelector(`.timer[data-side="${side}"]`).classList.toggle('running', on);
+    const btn = document.querySelector(`.timer[data-side="${side}"]`);
+    btn.classList.toggle('running', on);
+    btn.classList.toggle('first', firstSideOf(s) === side);
   }
   // Don't overwrite the stepper while someone is tapping it (the save waits a moment).
   if (!bottleSave && document.activeElement !== activeMl.input) activeMl.set(s.amount_ml || 0);
@@ -658,7 +679,7 @@ function renderDay() {
     : mlFormula && !mlBreast && mlFormula === ml ? `${vu} kunstvoeding` : `${vu} fles`;
   const mlSplit = mlBreast && mlFormula
     ? `<div class="stat wide"><span>Fles: <b>${U.vol(mlBreast)}</b> moedermelk · <b>${U.vol(mlFormula)}</b> kunstvoeding</span></div>` : '';
-  $('#day-stats').innerHTML = list.some(e => !isGrowth(e)) ? [
+  $('#day-stats').innerHTML = list.some(e => !isGrowth(e) && !isTemp(e)) ? [
     stat(feeds.length, feeds.length === 1 ? 'voeding' : 'voedingen'),
     stat(`${leftMin}<small>/</small>${rightMin}`, 'min links/rechts'),
     stat(U.volNum(ml), mlLabel),
@@ -667,6 +688,7 @@ function renderDay() {
     stat(dirty, 'poep'),
     mlSplit,
     cryStat(list, from, to),
+    tempStat(list),
     superStat(list),
   ].join('') : '';
 
@@ -689,7 +711,7 @@ function renderDay() {
   }
   if (dayOffset === 0) bar += `<span class="now" style="left:${pct(now)}%"></span>`;
   bar += ['0', '6', '12', '18'].map(h => `<span class="hour" style="left:${(h / 24) * 100}%">${h}</span>`).join('');
-  const barred = list.some(e => !isGrowth(e));
+  const barred = list.some(e => !isGrowth(e) && !isTemp(e));
   $('#day-bar').innerHTML = barred ? bar : '';
   $('#day-bar').hidden = !barred;
 
@@ -699,7 +721,7 @@ function renderDay() {
     const same = isWeight(e) ? weights : isLength(e) ? lengths : entries.filter(x => x.type === e.type);
     const prev = same[same.findIndex(x => x.id === e.id) + 1];
     const gapMs = prev ? new Date(e.occurred_at) - new Date(prev.occurred_at) : 0;
-    const gap = isCry(e) ? '' : isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
+    const gap = isCry(e) || isTemp(e) ? '' : isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
       : isLength(e) ? (prev ? signedCm(e.length_mm - prev.length_mm) : '')
       : gapMs >= MIN ? `+${duration(gapMs)}` : '';
     const time = (isSession(e) || isCry(e)) && e.ended_at
@@ -712,16 +734,17 @@ function renderDay() {
     const sub = [
       isRunning(e) || (isCry(e) && !e.ended_at) ? 'bezig' : '',
       isSession(e) && boutsOf(e).length > 1 ? `${boutsOf(e).length}× getimed` : '',
+      isTemp(e) ? tempAdviceFor(e)?.short || '' : '',
       tags.join(', '),
       e.note,
       nameFor(e) ? `door ${nameFor(e)}` : '',
     ].filter(Boolean).join(' · ');
     const pill = isSuper(e) ? `<span class="super-pill">${icon('zap')}Superluier</span> ` : '';
-    return `<li><button class="entry ${e.type}${isSuper(e) ? ' super' : ''}" data-id="${escapeHtml(e.id)}">
+    return `<li><button class="entry ${e.type}${isSuper(e) ? ' super' : ''}${isTemp(e) ? ` lvl-${tempAdviceFor(e)?.level}` : ''}" data-id="${escapeHtml(e.id)}">
       <span class="time">${time}</span>
-      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isLength(e) ? 'ruler' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : isCry(e) ? 'cry' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
+      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isLength(e) ? 'ruler' : isTemp(e) ? 'thermometer' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : isCry(e) ? 'cry' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
       <span class="what">${escapeHtml(describe(e))}${sub || pill ? `<small>${pill}${escapeHtml(sub)}</small>` : ''}</span>
-      <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isLength(e) ? 'meting' : isAlcohol(e) ? 'glas' : isCry(e) ? 'huilbui' : 'luier'}">${gap}</span>
+      <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isLength(e) || isTemp(e) ? 'meting' : isAlcohol(e) ? 'glas' : isCry(e) ? 'huilbui' : 'luier'}">${gap}</span>
     </button></li>`;
   }).join('');
 }
@@ -1452,6 +1475,7 @@ function openSession(id, mode, focus) {
   $('#s-milk').innerHTML = milkButtons(milkOf(s) || lastMilk());
   renderTagChips($('#s-tags-how'), TAGS_HOW, s?.tags || []);
   renderTagChips($('#s-tags-baby'), TAGS_BABY, s?.tags || []);
+  setFirstSide(firstSideOf(s));
   renderBouts(s);
   syncSessionSheet();
   showSheet($('#session-dialog'));
@@ -1468,6 +1492,14 @@ startPicker.onChange = () => {
   }
   syncSessionSheet();
 };
+// "Begonnen met": tap a side to choose it, tap it again to leave it open.
+function setFirstSide(side) {
+  $('#s-first').querySelectorAll('[data-first]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.first === side)));
+}
+$('#s-first').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-first]');
+  if (btn) setFirstSide(btn.getAttribute('aria-pressed') === 'true' ? null : btn.dataset.first);
+});
 $('#s-milk').addEventListener('click', ev => {
   const btn = ev.target.closest('[data-milk]');
   if (!btn) return;
@@ -1509,8 +1541,12 @@ $('#session-dialog').addEventListener('close', async () => {
     if (ml) safeSet(BOTTLE_KEY, String(ml));
     const milk = $('#s-milk [aria-pressed="true"]')?.dataset.milk || null;
     if (ml && milk) safeSet(MILK_KEY, milk);
-    const tags = withMilk([...document.querySelectorAll('#s-tags-how .chip, #s-tags-baby .chip')]
-      .filter(c => c.getAttribute('aria-pressed') === 'true').map(c => c.dataset.tag), ml ? milk : null);
+    // The start side is only stored when it was chosen by hand (it differs from what the timer history says).
+    const firstPicked = $('#s-first [aria-pressed="true"]')?.dataset.first || null;
+    const firstAuto = firstSideOf({ ...s, tags: (s?.tags || []).filter(t => !FIRST_TAGS.includes(t)) });
+    const tags = withFirst(withMilk([...document.querySelectorAll('#s-tags-how .chip, #s-tags-baby .chip')]
+      .filter(c => c.getAttribute('aria-pressed') === 'true').map(c => c.dataset.tag), ml ? milk : null),
+      firstPicked && firstPicked !== firstAuto ? firstPicked : null);
     const occurred_at = startPicker.read(s?.occurred_at);
     let ended_at = endPicker.read(s?.ended_at);
     if (ended_at && ended_at < occurred_at) ended_at = occurred_at;
@@ -1567,6 +1603,7 @@ function openEntry(id) {
   if (isSession(e)) { openSession(id, isRunning(e) ? 'edit' : 'edit'); return; }
   if (isWeight(e)) { openWeight(id); return; }
   if (isLength(e)) { openLength(id); return; }
+  if (isTemp(e)) { openTemp(id); return; }
   editing = e;
   $('#edit-title').textContent = e.type === 'diaper' ? 'Luier aanpassen' : describe(e);
   $('#edit-kind').hidden = e.type !== 'diaper';
@@ -1836,6 +1873,145 @@ $('#weight-dialog').addEventListener('close', async () => {
       : `Niet opgeslagen: ${err.message}`);
   }
 });
+
+// ---------- temperature ----------
+// Body temperature readings: entries of type 'temp', temp_c in °C, kind = where it was measured.
+const TEMP_SHOW = DAY;          // Vandaag shows the latest reading this long
+const METHOD_KEY = 'babylog.tempMethod';
+let tempEditing = null;
+let tempMethodPick = null;
+const tempAdviceFor = e => tempAdvice(Number(e.temp_c), ageDays(e.occurred_at));
+const lastMethod = () => tempMethod(safeGet(METHOD_KEY))?.key || 'rectal';
+
+// Highest reading of the day in the logbook stats, only when something was measured.
+function tempStat(list) {
+  const temps = list.filter(isTemp);
+  if (!temps.length) return '';
+  const max = temps.reduce((a, b) => (b.temp_c > a.temp_c ? b : a));
+  const adv = tempAdviceFor(max);
+  return `<div class="stat wide temp-stat lvl-${adv?.level}">${icon('thermometer')}<span><b>${temps.length > 1 ? 'Hoogste ' : ''}${tempText(max.temp_c)}</b> · ${escapeHtml(adv?.short || '')}${temps.length > 1 ? ` · ${temps.length}× gemeten` : ''}</span></div>`;
+}
+
+// Vandaag: the latest reading for a day after measuring, with advice when it is not normal.
+function renderTemp() {
+  const last = entries.find(isTemp);
+  const show = Boolean(last) && Date.now() - new Date(last.occurred_at) < TEMP_SHOW;
+  $('#temp-card').hidden = !show;
+  if (!show) return;
+  const adv = tempAdviceFor(last);
+  const m = tempMethod(last.kind);
+  // With fever the card goes to the top of Vandaag; otherwise it sits above the vitamins.
+  const card = $('#temp-card');
+  const fever = adv?.level === 'call' || adv?.level === 'urgent';
+  if (fever) { if ($('#vit-banner').nextElementSibling !== card) $('#vit-banner').after(card); }
+  else if ($('#panel-vandaag .widget-grid').previousElementSibling !== card) $('#panel-vandaag .widget-grid').before(card);
+  $('#temp-card').className = `widget temp-widget lvl-${adv?.level}`;
+  $('#temp-now').textContent = tempText(last.temp_c);
+  $('#temp-when').textContent = [`${ago(last.occurred_at)} om ${fmtTime(last.occurred_at)}`, m ? m.label.toLowerCase() : '', adv?.level === 'ok' ? adv.short : ''].filter(Boolean).join(' · ');
+  $('#temp-last').dataset.id = last.id;
+  const alert = adv && adv.level !== 'ok';
+  $('#temp-alert').hidden = !alert;
+  if (alert) $('#temp-alert').textContent = adv.text;
+}
+
+function renderTempMethods() {
+  $('#temp-method').innerHTML = TEMP_METHODS.map(m =>
+    `<button type="button" data-method="${m.key}" aria-pressed="${m.key === tempMethodPick}">${m.label}</button>`).join('');
+  const note = tempMethod(tempMethodPick)?.note;
+  $('#temp-method-note').hidden = !note;
+  $('#temp-method-note').textContent = note || '';
+}
+
+function previewTemp(showError = false) {
+  const raw = $('#temp-input').value;
+  const c = parseTemp(raw);
+  const el = $('#temp-preview');
+  el.classList.toggle('error', c == null && (showError === true || raw.trim().length > 0));
+  el.textContent = c != null ? `= ${tempText(c)}`
+    : raw.trim() ? 'Dat lijkt geen lichaamstemperatuur. Typ bijvoorbeeld 37,2.'
+    : showError === true ? 'Vul de temperatuur in.' : 'Zoals op de thermometer, bijvoorbeeld 37,2.';
+  const adv = c != null ? tempAdvice(c, ageDays(tempPicker.date?.toISOString() || new Date().toISOString())) : null;
+  const box = $('#temp-advice');
+  box.hidden = !adv;
+  if (adv) {
+    box.className = `poo-advice ${adv.level}`;
+    box.innerHTML = `${escapeHtml(adv.text)}<small>Bron: ${TEMP_SOURCES.slice(0, 2).map(x =>
+      `<a href="${x.url}" target="_blank" rel="noopener">${escapeHtml(x.label)}</a>`).join(' en ')}. Twijfel je, bel dan altijd de huisarts.</small>`;
+  }
+}
+
+function openTemp(id) {
+  const e = id ? entries.find(x => x.id === id) : null;
+  if (id && !e) return;
+  tempEditing = e;
+  tempMethodPick = e ? e.kind : lastMethod();
+  $('#temp-title').textContent = e ? 'Temperatuur aanpassen' : 'Temperatuur';
+  $('#temp-input').value = e ? String(e.temp_c).replace('.', ',') : '';
+  tempPicker.max = new Date(Date.now() + 5 * MIN);
+  tempPicker.set(e ? e.occurred_at : new Date().toISOString());
+  $('#temp-note').value = e?.note ?? '';
+  $('#temp-delete').hidden = !e;
+  renderTempMethods();
+  previewTemp();
+  showSheet($('#temp-dialog'));
+}
+
+$('#temp-method').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-method]');
+  if (!btn) return;
+  tempMethodPick = btn.dataset.method;
+  renderTempMethods();
+});
+$('#temp-input').addEventListener('input', previewTemp);
+tempPicker.onChange = () => previewTemp();
+$('#temp-form').addEventListener('submit', ev => {
+  if (ev.submitter?.value === 'save' && parseTemp($('#temp-input').value) == null) {
+    ev.preventDefault();
+    previewTemp(true);
+  }
+});
+$('#temp-dialog').addEventListener('close', async () => {
+  const dialog = $('#temp-dialog');
+  const action = dialog.returnValue;
+  const entry = tempEditing;
+  tempEditing = null;
+  dialog.returnValue = '';
+  if (!action || action === 'cancel') return;
+  try {
+    if (action === 'delete' && entry) {
+      await removeEntry(entry, 'Meting verwijderd');
+      return;
+    }
+    const c = parseTemp($('#temp-input').value);
+    if (c == null) return;
+    const kind = tempMethod(tempMethodPick)?.key || 'rectal';
+    safeSet(METHOD_KEY, kind);
+    const fields = {
+      kind,
+      temp_c: c,
+      occurred_at: tempPicker.read(entry?.occurred_at),
+      note: $('#temp-note').value.trim() || null,
+    };
+    if (entry) {
+      await patchEntry(entry.id, fields);
+      toast('Opgeslagen');
+    } else {
+      const row = await addEntry({ type: 'temp', ...fields });
+      toast(`Opgeslagen: ${tempText(c)}`, async () => {
+        await store.remove(row.id);
+        entries = entries.filter(e => e.id !== row.id);
+        render();
+      });
+    }
+  } catch (err) {
+    console.error(err);
+    toast(/temp_c|check constraint|violates|schema cache/i.test(err.message)
+      ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor temperatuur.'
+      : `Niet opgeslagen: ${err.message}`);
+  }
+});
+$('#temp-again').addEventListener('click', () => openTemp(null));
+$('#temp-last').addEventListener('click', ev => openTemp(ev.currentTarget.dataset.id));
 
 // ---------- length ----------
 // Length measurements are entries of type 'length' with the length in whole millimetres (length_mm).
@@ -2825,6 +3001,7 @@ $('#quick-dialog').addEventListener('click', ev => {
     case 'alcohol': $('#quick-diaper').hidden = true; $('#quick-alc').hidden = false; break;
     case 'weight': close(); openWeight(null); break;
     case 'length': close(); openLength(null); break;
+    case 'temp': close(); openTemp(null); break;
     case 'note': close(); openNote(0); break;
   }
 });

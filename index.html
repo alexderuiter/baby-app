@@ -39,6 +39,7 @@
     <symbol id="i-beer" viewBox="0 0 24 24"><path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/></symbol>
     <symbol id="i-martini" viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M12 11v11"/><path d="m19 3-7 8-7-8Z"/></symbol>
     <symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/></symbol>
+    <symbol id="i-thermometer" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></symbol>
     <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
@@ -241,6 +242,18 @@
         </div>
       </article>
 
+      <article class="widget temp-widget" id="temp-card" hidden>
+        <div class="temp-head">
+          <h2 class="w-label"><span class="chip-ic temp"><svg class="i" aria-hidden="true"><use href="#i-thermometer"/></svg></span>Temperatuur</h2>
+          <button type="button" class="pill-btn" id="temp-again"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Opnieuw meten</button>
+        </div>
+        <button type="button" class="temp-last" id="temp-last">
+          <b id="temp-now"></b>
+          <span id="temp-when"></span>
+        </button>
+        <p class="temp-alert" id="temp-alert" hidden></p>
+      </article>
+
       <div class="widget-grid">
         <article class="widget vit-widget">
           <h2 class="w-label"><span class="chip-ic vit"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg></span>Vitamines</h2>
@@ -420,6 +433,7 @@
         <button type="button" class="quick-tile" data-quick="diaper"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span><b>Luier</b></button>
         <button type="button" class="quick-tile" data-quick="weight"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span><b>Gewicht</b></button>
         <button type="button" class="quick-tile" data-quick="length"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg></span><b>Lengte</b></button>
+        <button type="button" class="quick-tile wide" data-quick="temp"><span class="chip-ic temp"><svg class="i" aria-hidden="true"><use href="#i-thermometer"/></svg></span><span><b>Temperatuur</b><small>Met de thermometer gemeten</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="note"><span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><span><b>Notitie</b><small>Hoe ging de dag?</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="cry"><span class="chip-ic cry"><svg class="i" aria-hidden="true"><use href="#i-cry"/></svg></span><span><b id="quick-cry-title">Huilbui</b><small id="quick-cry-sub">Hevig huilen: start de timer</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="alcohol"><span class="chip-ic alc"><svg class="i" aria-hidden="true"><use href="#i-wine"/></svg></span><span><b>Glas alcohol</b><small>Aftellen tot borstvoeding weer kan</small></span></button>
@@ -456,6 +470,13 @@
       </div>
       <p class="muted small" id="s-duration"></p>
       <div class="bouts" id="s-bouts" hidden></div>
+      <div class="field">
+        <span class="row-label">Begonnen met</span>
+        <div class="seg" id="s-first" role="group" aria-label="Begonnen met welke borst">
+          <button type="button" data-first="left" aria-pressed="false">Links</button>
+          <button type="button" data-first="right" aria-pressed="false">Rechts</button>
+        </div>
+      </div>
       <div class="grid-2">
         <label class="field">Links (min)
           <input type="number" id="s-left" inputmode="numeric" min="0" max="600" placeholder="0">
@@ -562,6 +583,33 @@
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="secondary">Annuleren</button>
         <button value="save" class="primary" id="c-save">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Body temperature: enter or edit -->
+  <dialog id="temp-dialog" class="sheet">
+    <form method="dialog" id="temp-form">
+      <h2 id="temp-title" tabindex="-1" autofocus>Temperatuur</h2>
+      <label class="field">Temperatuur (°C)
+        <input type="text" id="temp-input" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="bijv. 37,2">
+        <small id="temp-preview" aria-live="polite"></small>
+      </label>
+      <div class="field">
+        <span class="row-label">Gemeten</span>
+        <div class="temp-methods" id="temp-method" role="group" aria-label="Waar gemeten"></div>
+        <small class="muted temp-method-note" id="temp-method-note" hidden></small>
+      </div>
+      <p class="poo-advice" id="temp-advice" hidden></p>
+      <div id="temp-time"></div>
+      <label class="field">Notitie
+        <input type="text" id="temp-note" maxlength="500" placeholder="Optioneel, bijv. na paracetamol">
+      </label>
+      <div class="sheet-actions">
+        <button value="delete" formnovalidate class="danger" id="temp-delete">Verwijderen</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Annuleren</button>
+        <button value="save" class="primary">Opslaan</button>
       </div>
     </form>
   </dialog>
