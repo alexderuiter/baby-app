@@ -152,7 +152,7 @@ function describe(e) {
     }
     return parts.length ? `Voeding · ${parts.join(' · ')}` : 'Voeding';
   }
-  let text = LABELS[e.type]?.[e.kind] ?? e.kind;
+  let text = (LABELS[e.type] ?? DAILY[e.type]?.labels)?.[e.kind] ?? e.kind;
   if (e.amount_ml) text += ` · ${U.vol(e.amount_ml)}`;
   const poo = e.type === 'diaper' && pooOf(e);
   if (poo) text += ` · ${pooColor(poo).label.toLowerCase()}`;
@@ -564,12 +564,7 @@ async function toggleDaily(type, kind, offset, btn) {
       let at = new Date();
       if (offset !== 0) { at = startOfDay(offset); at.setHours(12); }
       const row = await addEntry({ type, kind, occurred_at: at.toISOString() });
-      toast(`${label} ${on}`, async () => {
-        await store.remove(row.id);
-        entries = entries.filter(e => e.id !== row.id);
-        baths = baths.filter(e => e.id !== row.id);
-        render();
-      });
+      loggedToast(row, `${label} ${on}`);
     }
   } catch (err) {
     console.error(err);
@@ -774,19 +769,32 @@ function superStat(list) {
 
 // sticky: stays until replaced (used while a save is still on its way).
 // onSuper: shows a "Superluier" button (only right after logging a diaper).
-function toast(text, onUndo, sticky = false, onSuper = null) {
+// onEdit: makes the message itself a button that opens the entry, with `sub` as the line under the text.
+function toast(text, onUndo, sticky = false, { onSuper = null, onEdit = null, sub = '' } = {}) {
   clearTimeout(undoTimer);
+  const main = $('#toast-edit');
+  main.hidden = !onEdit;
+  $('#toast-text').hidden = Boolean(onEdit);
+  $('#toast-edit-text').textContent = onEdit ? text : '';
+  $('#toast-edit-sub').textContent = onEdit ? sub : '';
+  main.onclick = () => { $('#toast').hidden = true; onEdit?.(); };
   if (sticky) $('#toast').dataset.sticky = '1'; else delete $('#toast').dataset.sticky;
-  $('#toast-text').textContent = text;
+  $('#toast-text').textContent = onEdit ? '' : text;
   const undo = $('#toast-undo');
   undo.hidden = !onUndo;
   undo.onclick = async () => { $('#toast').hidden = true; await onUndo?.(); };
   const sup = $('#toast-super');
   sup.hidden = !onSuper;
-  undo.textContent = onSuper ? 'Ongedaan' : 'Ongedaan maken';
+  undo.textContent = onSuper || onEdit ? 'Ongedaan' : 'Ongedaan maken';
   sup.onclick = async () => { $('#toast').hidden = true; await onSuper?.(); };
   $('#toast').hidden = false;
-  if (!sticky) undoTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
+  if (!sticky) undoTimer = setTimeout(() => { $('#toast').hidden = true; }, onEdit ? 10000 : 6000);
+}
+
+const whenText = iso => (new Date(iso) >= startOfDay() ? `Om ${fmtTime(iso)}` : `${dayLabel(new Date(iso))} om ${fmtTime(iso)}`);
+// Message after logging something: tap it to change the time or details right there, or undo it.
+function loggedToast(row, text, { sub = whenText(row.occurred_at), onUndo = () => undoAdd(row), onSuper = null } = {}) {
+  toast(text, onUndo, false, { onSuper, sub: `${sub} · aanpassen`, onEdit: () => openEntry(row.id) });
 }
 
 // ---------- data ----------
@@ -848,19 +856,34 @@ async function patchEntry(id, patch) {
   weights = weights.map(e => (e.id === id ? { ...e, ...patch } : e));
   lengths = lengths.map(e => (e.id === id ? { ...e, ...patch } : e));
   notes = notes.map(e => (e.id === id ? { ...e, ...patch } : e));
+  baths = baths.map(e => (e.id === id ? { ...e, ...patch } : e));
   cries = cries.map(e => (e.id === id ? { ...e, ...patch } : e));
   sortEntries();
   render();
 }
 
-async function removeEntry(entry, label = 'Verwijderd') {
-  await store.remove(entry.id);
-  entries = entries.filter(e => e.id !== entry.id);
-  weights = weights.filter(e => e.id !== entry.id);
-  lengths = lengths.filter(e => e.id !== entry.id);
-  notes = notes.filter(e => e.id !== entry.id);
-  cries = cries.filter(e => e.id !== entry.id);
+// Take an entry out of the store and every list that may hold it.
+async function dropEntry(id) {
+  await store.remove(id);
+  const others = e => e.id !== id;
+  entries = entries.filter(others);
+  weights = weights.filter(others);
+  lengths = lengths.filter(others);
+  notes = notes.filter(others);
+  baths = baths.filter(others);
+  cries = cries.filter(others);
   render();
+}
+
+async function undoAdd(row) {
+  try { await dropEntry(row.id); } catch (err) {
+    console.error(err);
+    toast(`Niet ongedaan gemaakt: ${err.message}`);
+  }
+}
+
+async function removeEntry(entry, label = 'Verwijderd') {
+  await dropEntry(entry.id);
   toast(label, async () => {
     const { id, created_at, space_id, ...rest } = entry;
     await store.add(rest);
@@ -947,11 +970,7 @@ async function logAlcohol(kind, btn) {
   alcBusy.add(kind);
   try {
     const row = await addEntry({ type: 'alcohol', kind });
-    toast(`${describe(row)} gelogd`, async () => {
-      await store.remove(row.id);
-      entries = entries.filter(e => e.id !== row.id);
-      render();
-    });
+    loggedToast(row, `${describe(row)} gelogd`);
   } catch (err) {
     console.error(err);
     toast(/check constraint|violates/i.test(err.message)
@@ -1015,12 +1034,7 @@ async function startCry(agoMin = 0, btn = null) {
   try {
     const at = new Date(Math.round(Date.now() / MIN) * MIN - agoMin * MIN);
     const row = await addEntry({ type: 'cry', kind: 'cry', occurred_at: (agoMin ? at : new Date()).toISOString(), ended_at: null, tags: [] });
-    toast(agoMin ? `Huilbui gestart, sinds ${fmtTime(row.occurred_at)}` : 'Huilbui gestart', async () => {
-      await store.remove(row.id);
-      entries = entries.filter(e => e.id !== row.id);
-      cries = cries.filter(e => e.id !== row.id);
-      render();
-    });
+    loggedToast(row, 'Huilbui gestart', { sub: `Sinds ${fmtTime(row.occurred_at)}` });
   } catch (err) { failCry(err); } finally { cryBusy.start = false; }
 }
 function failCry(err) {
@@ -1120,8 +1134,8 @@ $('#cry-dialog').addEventListener('close', async () => {
       note: $('#c-note').value.trim() || null,
     };
     if (ctx.mode === 'new') {
-      await addEntry({ type: 'cry', kind: 'cry', ...data });
-      toast('Huilbui opgeslagen');
+      const row = await addEntry({ type: 'cry', kind: 'cry', ...data });
+      loggedToast(row, 'Huilbui opgeslagen');
     } else {
       await patchEntry(c.id, data);
       toast(ended_at ? `Opgeslagen: huilbui van ${cryDur(new Date(ended_at) - new Date(occurred_at))}` : 'Opgeslagen');
@@ -1297,18 +1311,16 @@ async function logDiaper(kind, btn) {
   diaperBusy.add(kind);
   try {
     const row = await addEntry({ type: 'diaper', kind });
-    toast('Gelogd', async () => {
-      await store.remove(row.id);
-      entries = entries.filter(e => e.id !== row.id);
-      render();
-    }, false, () => markSuper(row.id, true));
+    loggedToast(row, `${describe(row)} toegevoegd`, { onSuper: () => markSuper(row.id, true) });
   } catch (err) { fail(err); } finally { diaperBusy.delete(kind); }
 }
 
 async function markSuper(id, on) {
   try {
     await patchEntry(id, { super_diaper: on });
-    toast(on ? 'Superluier gelogd' : 'Opgeslagen', on ? () => markSuper(id, false) : null);
+    const row = entries.find(e => e.id === id);
+    if (on && row) loggedToast(row, 'Superluier gelogd', { onUndo: () => markSuper(id, false) });
+    else toast('Opgeslagen');
   } catch (err) { failSuper(err); }
 }
 // Before migration 009 the column doesn't exist yet.
@@ -1335,13 +1347,13 @@ async function startSession() {
   flash($('#start-feed'));
   const alc = alcoholStatus();
   try {
-    await addEntry({
+    const row = await addEntry({
       type: 'feed', kind: 'session', occurred_at: new Date().toISOString(),
       ended_at: null, left_sec: 0, right_sec: 0, timer_side: null, timer_started_at: null, tags: [],
     });
     if (alc && Date.now() < alc.clear) {
-      toast(`Let op: nog alcohol tot ±${timeFmt.format(alc.clear)}`);
-    }
+      loggedToast(row, `Let op: nog alcohol tot ±${timeFmt.format(alc.clear)}`, { sub: `Gestart om ${fmtTime(row.occurred_at)}` });
+    } else loggedToast(row, 'Voeding gestart');
   } catch (err) { fail(err); }
 }
 
@@ -1569,8 +1581,8 @@ $('#session-dialog').addEventListener('close', async () => {
         ...(!ended_at && reopenInfo(s) ? [reopenInfo(s).tag] : [])];
     }
     if (ctx.mode === 'new') {
-      await addEntry({ type: 'feed', kind: 'session', timer_side: null, timer_started_at: null, ...data });
-      toast('Voeding opgeslagen');
+      const row = await addEntry({ type: 'feed', kind: 'session', timer_side: null, timer_started_at: null, ...data });
+      loggedToast(row, 'Voeding opgeslagen');
     } else {
       // Keep a running timer running when only editing without an end time.
       if (!ended_at && s.timer_side) {
@@ -1582,7 +1594,10 @@ $('#session-dialog').addEventListener('close', async () => {
         }
       }
       await patchEntry(s.id, data);
-      toast(ctx.mode === 'finish' ? `Afgerond: ${describe({ ...s, ...data })}` : 'Opgeslagen');
+      if (ctx.mode === 'finish') {
+        const done = { ...s, ...data };
+        loggedToast(done, `Afgerond: ${describe(done)}`, { sub: `Klaar om ${fmtTime(ended_at)}`, onUndo: null });
+      } else toast('Opgeslagen');
     }
   } catch (err) { fail(err); }
 });
@@ -1859,12 +1874,7 @@ $('#weight-dialog').addEventListener('close', async () => {
       toast('Opgeslagen');
     } else {
       const row = await addEntry({ type: 'weight', kind: 'weight', ...fields });
-      toast(`Opgeslagen: ${grams(g)}`, async () => {
-        await store.remove(row.id);
-        entries = entries.filter(e => e.id !== row.id);
-        weights = weights.filter(e => e.id !== row.id);
-        render();
-      });
+      loggedToast(row, `Opgeslagen: ${grams(g)}`);
     }
   } catch (err) {
     console.error(err);
@@ -1997,11 +2007,7 @@ $('#temp-dialog').addEventListener('close', async () => {
       toast('Opgeslagen');
     } else {
       const row = await addEntry({ type: 'temp', ...fields });
-      toast(`Opgeslagen: ${tempText(c)}`, async () => {
-        await store.remove(row.id);
-        entries = entries.filter(e => e.id !== row.id);
-        render();
-      });
+      loggedToast(row, `Opgeslagen: ${tempText(c)}`);
     }
   } catch (err) {
     console.error(err);
@@ -2120,12 +2126,7 @@ $('#length-dialog').addEventListener('close', async () => {
       toast('Opgeslagen');
     } else {
       const row = await addEntry({ type: 'length', kind: 'length', ...fields });
-      toast(`Opgeslagen: ${cm(mm)}`, async () => {
-        await store.remove(row.id);
-        entries = entries.filter(e => e.id !== row.id);
-        lengths = lengths.filter(e => e.id !== row.id);
-        render();
-      });
+      loggedToast(row, `Opgeslagen: ${cm(mm)}`);
     }
   } catch (err) {
     console.error(err);
@@ -2519,12 +2520,7 @@ $('#note-dialog').addEventListener('close', async () => {
     } else {
       const at = startOfDay(ctx.offset); at.setHours(12);
       const row = await addEntry({ type: 'note', kind: 'day', note: text, tags, occurred_at: at.toISOString() });
-      toast('Notitie opgeslagen', async () => {
-        await store.remove(row.id);
-        entries = entries.filter(e => e.id !== row.id);
-        notes = notes.filter(e => e.id !== row.id);
-        render();
-      });
+      toast('Notitie opgeslagen', () => undoAdd(row));
     }
   } catch (err) {
     console.error(err);

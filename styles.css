@@ -1065,3 +1065,16 @@ main { padding-bottom: 28px; }
 .temp-stat.lvl-call, .temp-stat.lvl-urgent { background: var(--care-soft); }
 .temp-stat.lvl-call b, .temp-stat.lvl-urgent b, .temp-stat.lvl-call > .i, .temp-stat.lvl-urgent > .i { color: var(--care) !important; }
 .poo-advice.watch { background: var(--temp-soft); }
+
+/* ---------- message after logging: tap it to change the time or details ---------- */
+.toast-edit { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.toast-edit[hidden] { display: none; }
+.toast-edit > span { flex: 1; min-width: 0; }
+.toast-edit b, .toast-edit small { display: block; overflow-wrap: anywhere; }
+.toast-edit b { font-size: .95rem; line-height: 1.25; }
+.toast-edit small { margin-top: 2px; font-size: .82rem; opacity: .8; }
+.toast-edit .i { width: 34px; height: 34px; padding: 8px; flex: none; border-radius: 50%; background: rgb(255 255 255 / .16); }
+.toast:has(.toast-edit:not([hidden])) { width: calc(100vw - 32px); max-width: 420px; gap: 8px; padding: 8px 8px 8px 16px; }
+/* With the Superluier button there is no room for one row: the buttons move under the message. */
+.toast:has(.toast-edit:not([hidden])):has(.toast-super:not([hidden])) { flex-wrap: wrap; justify-content: space-between; padding: 10px 10px 8px 16px; }
+.toast:has(.toast-super:not([hidden])) .toast-edit { flex-basis: 100%; }
