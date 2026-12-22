@@ -3153,5 +3153,24 @@ document.addEventListener('input', e => { if (e.target.matches?.('textarea')) fi
 start();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+  // The home-screen app often stays open for days: look for a new version each time it comes back,
+  // and reload once that version is ready. Never while a sheet is open or something is being saved.
+  const hadVersion = Boolean(navigator.serviceWorker.controller);
+  let updateReady = false;
+  const applyUpdate = () => {
+    if (updateReady && !pendingSaves && !bottleSave && !document.querySelector('dialog[open]')
+      && !document.activeElement?.matches('input, textarea, select')) location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadVersion) return; // first visit: this page is already the newest
+    updateReady = true;
+    applyUpdate();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      applyUpdate();
+      reg.update().catch(() => {}); // offline: try again next time
+    });
+  }).catch(err => console.warn('SW registration failed', err));
 }
