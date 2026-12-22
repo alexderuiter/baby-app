@@ -1,6 +1,6 @@
 // App-shell cache so the app opens instantly and works offline (local mode).
 // Bump VERSION when shipping changes to force an update.
-const VERSION = 'babylog-v39';
+const VERSION = 'babylog-v40';
 const SHELL = [
   './', 'index.html', 'privacy.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/pickers.js', 'js/store.js', 'js/space.js', 'js/cloud.js', 'js/config.js', 'js/growth.js', 'js/units.js', 'js/poop.js', 'js/cry.js', 'js/temp.js',
