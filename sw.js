@@ -1,6 +1,6 @@
 // App-shell cache so the app opens instantly and works offline (local mode).
 // Bump VERSION when shipping changes to force an update.
-const VERSION = 'babylog-v40';
+const VERSION = 'babylog-v41';
 const SHELL = [
   './', 'index.html', 'privacy.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/pickers.js', 'js/store.js', 'js/space.js', 'js/cloud.js', 'js/config.js', 'js/growth.js', 'js/units.js', 'js/poop.js', 'js/cry.js', 'js/temp.js',
@@ -9,7 +9,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -21,15 +21,19 @@ self.addEventListener('activate', event => {
 });
 
 // Network first for our own files (so updates show up), cache as fallback.
+// 'no-cache' asks the server whether a file changed: GitHub Pages lets the browser keep files for
+// 10 minutes, which hid new versions and could mix old and new files.
 // Everything cross-origin (Supabase API, esm.sh) goes straight to the network.
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
   event.respondWith(
-    fetch(event.request)
+    fetch(url.href, { cache: 'no-cache', redirect: event.request.mode === 'navigate' ? 'manual' : 'follow' })
       .then(res => {
-        const copy = res.clone();
-        caches.open(VERSION).then(c => c.put(event.request, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then(c => c.put(event.request, copy));
+        }
         return res;
       })
       .catch(() => caches.match(event.request, { ignoreSearch: true }))
