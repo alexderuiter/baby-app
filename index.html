@@ -206,6 +206,7 @@
           <button class="big-btn diaper" data-type="diaper" data-kind="both"><span class="pair"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg></span><span>Beide</span></button>
         </div>
         <div class="poo-row" id="poo-row" hidden></div>
+        <button type="button" class="diaper-temp" id="diaper-temp" hidden><svg class="i" aria-hidden="true"><use href="#i-thermometer"/></svg><span>Ook temperatuur gemeten?</span><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
       </article>
 
       <article class="widget cry-widget" id="cry-card">
@@ -534,6 +535,18 @@
         <span class="t"><b>Superluier</b><small>Tijdens het verschonen ging het nog een keer mis</small></span>
         <input type="checkbox" role="switch" id="edit-super-switch"><span class="sw" aria-hidden="true"></span>
       </label>
+      <div class="edit-temp" id="edit-temp" hidden>
+        <label class="field"><span>Temperatuur (°C) <small>(mag leeg)</small></span>
+          <input type="text" id="edit-temp-input" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="bijv. 37,2">
+          <small id="edit-temp-preview" class="error" aria-live="polite" hidden></small>
+        </label>
+        <div class="field" id="edit-temp-how" hidden>
+          <span class="row-label">Gemeten</span>
+          <div class="temp-methods" id="edit-temp-method" role="group" aria-label="Waar gemeten"></div>
+          <small class="muted temp-method-note" id="edit-temp-method-note" hidden></small>
+        </div>
+        <p class="poo-advice" id="edit-temp-advice" hidden></p>
+      </div>
       <div id="edit-time"></div>
       <label class="field" id="edit-amount-field"><span>Hoeveelheid (<span data-vol-unit>ml</span>)</span>
         <input type="text" id="edit-amount" inputmode="decimal" autocomplete="off">

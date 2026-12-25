@@ -1078,3 +1078,13 @@ main { padding-bottom: 28px; }
 /* With the Superluier button there is no room for one row: the buttons move under the message. */
 .toast:has(.toast-edit:not([hidden])):has(.toast-super:not([hidden])) { flex-wrap: wrap; justify-content: space-between; padding: 10px 10px 8px 16px; }
 .toast:has(.toast-super:not([hidden])) .toast-edit { flex-basis: 100%; }
+
+/* Temperature with a diaper: offer below the diaper buttons, optional field in the diaper sheet */
+.diaper-temp { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 14px; background: var(--temp-soft); color: var(--temp); font: inherit; font-size: .92rem; font-weight: 700; text-align: left; }
+.diaper-temp[hidden] { display: none; }
+.diaper-temp span { flex: 1; min-width: 0; }
+.diaper-temp .i { width: 18px; height: 18px; flex: none; }
+.edit-temp { display: grid; gap: 10px; }
+.edit-temp[hidden], .edit-temp .field[hidden] { display: none; }
+.edit-temp label small { font-weight: 400; color: var(--muted); }
+.edit-temp label small.error { color: var(--danger); }
