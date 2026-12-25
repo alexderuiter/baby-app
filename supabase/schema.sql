@@ -20,10 +20,12 @@ create table if not exists public.spaces (
   created_by  uuid default auth.uid() references auth.users (id) on delete set null,
   created_at  timestamptz not null default now(),
   birth_date  date,
-  birth_time  time
+  birth_time  time,
+  home        jsonb not null default '{}'::jsonb -- shown/hidden blocks on Vandaag, see js/home.js
 );
 alter table public.spaces add column if not exists birth_date date;
 alter table public.spaces add column if not exists birth_time time;
+alter table public.spaces add column if not exists home jsonb not null default '{}'::jsonb;
 
 create table if not exists public.members (
   space_id     uuid not null references public.spaces (id) on delete cascade,
@@ -133,6 +135,22 @@ begin
   where s.id = space;
 end $$;
 
+-- Merges the given choices into the stored ones, so two caregivers changing different blocks don't undo each other.
+create or replace function public.set_home(space uuid, choices jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare result jsonb;
+begin
+  if not public.is_member(space) then raise exception 'Not a caregiver of this log'; end if;
+  if choices is null or jsonb_typeof(choices) <> 'object' or length(choices::text) > 1000
+     or exists (select 1 from jsonb_each(choices) c where jsonb_typeof(c.value) <> 'boolean') then
+    raise exception 'Invalid home screen choices';
+  end if;
+  update spaces s set home = s.home || choices where s.id = space and length((s.home || choices)::text) <= 2000
+  returning s.home into result;
+  if result is null then raise exception 'Invalid home screen choices'; end if;
+  return result;
+end $$;
+
 -- What an invite link points to, so the join screen can say "Alex invited you to Mila's log".
 -- Callable before signing in; only works if you have the token.
 drop function if exists public.invite_preview(text);
@@ -173,6 +191,8 @@ grant execute on function public.accept_invite(text, text) to authenticated;
 grant execute on function public.invite_preview(text)      to anon, authenticated;
 revoke all on function public.set_birth(uuid, date, time) from public;
 grant execute on function public.set_birth(uuid, date, time) to authenticated;
+revoke all on function public.set_home(uuid, jsonb) from public, anon;
+grant execute on function public.set_home(uuid, jsonb) to authenticated;
 
 -- ---------- row-level security ----------
 

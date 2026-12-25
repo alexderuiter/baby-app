@@ -75,6 +75,7 @@ Without Supabase settings the app keeps working as before, on this device only, 
 | `js/store.js` | Data access: local and Supabase backends behind one interface |
 | `js/cloud.js` | Sign-in, spaces, caregivers and invite links (Supabase) |
 | `js/space.js` | Random codes, local space id, safe localStorage |
+| `js/home.js` | The blocks people can show or hide on Vandaag |
 | `js/config.js` | Supabase URL and anon key |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installable PWA + offline app shell |
 | `supabase/schema.sql` | Tables, invite functions and row-level security |

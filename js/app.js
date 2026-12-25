@@ -6,6 +6,7 @@ import * as U from './units.js';
 import { POO_COLORS, POO_SOURCES, pooOf, pooColor, withPoo, pooAdvice } from './poop.js';
 import { TEMP_METHODS, TEMP_SOURCES, tempMethod, tempText, parseTemp, tempAdvice } from './temp.js';
 import { CRY_SIGNS, CRY_HELP, CRY_SOURCES, signsOf, helpOf, cryTags, cryDays, topKeys } from './cry.js';
+import { HOME_BLOCKS, blockShown } from './home.js';
 
 const $ = sel => document.querySelector(sel);
 const NAME_KEY = 'babylog.name';
@@ -14,6 +15,7 @@ const INTERVAL_KEY = 'babylog.intervalHours';
 const MILK_KEY = 'babylog.lastMilk';
 const BIRTH_KEY = 'babylog.birth';
 const SEX_KEY = 'babylog.sex';
+const HOME_KEY = 'babylog.home';
 const MIN = 60000;
 const HOUR = 60 * MIN;
 
@@ -314,6 +316,7 @@ function render() {
   renderCryOverview();
   renderVitamins();
   renderWash();
+  renderHome();
   renderWeight();
   renderLength();
   renderGrowth();
@@ -347,7 +350,7 @@ function renderStatus() {
   $('#resume-feed').hidden = !showResume;
   if (showResume) $('#resume-feed-text').textContent = `Verder met voeding van ${fmtTime(r.occurred_at)}`;
   $('#next-feed').hidden = !due; // the ring shows the next time; the text only once it's due
-  $('#due-banner').hidden = !due;
+  $('#due-banner').hidden = !due || !shown('feed');
   if (due) {
     $('#due-text').textContent =
       `De laatste voeding begon ${duration(Date.now() - new Date(feed.occurred_at))} geleden. Misschien tijd voor een voeding, als de baby eraan toe is.`;
@@ -527,7 +530,7 @@ function renderVitamins() {
 
 function renderVitaminBanner() {
   const missing = Object.keys(VITAMINS).filter(k => !vitaminsOn(k, 0).length);
-  const show = new Date().getHours() >= VIT_REMIND_HOUR && missing.length > 0;
+  const show = shown('vitamin') && new Date().getHours() >= VIT_REMIND_HOUR && missing.length > 0;
   $('#vit-banner').hidden = !show;
   if (!show) return;
   const text = missing.length === 2
@@ -608,7 +611,7 @@ function renderWash() {
 
 function renderActive() {
   const s = activeSession();
-  $('#feed-card').hidden = Boolean(s); // the session card takes its place
+  $('#feed-card').hidden = Boolean(s) || !shown('feed'); // the session card takes its place
   $('#feed-active').hidden = !s;
   if (!s) return;
   const reopened = reopenInfo(s);
@@ -647,11 +650,15 @@ function renderDay() {
   $('#day-title').textContent = dayLabel(from);
   $('#day-next').disabled = dayOffset >= 0;
 
-  // Vitamins for earlier days (today's are with the buttons above), so they can be filled in afterwards.
-  $('#vit-day-wrap').hidden = dayOffset === 0;
-  if (dayOffset !== 0) $('#vit-day').innerHTML = vitaminButtons(dayOffset);
-  $('#wash-day-wrap').hidden = dayOffset === 0;
-  if (dayOffset !== 0) $('#wash-day').innerHTML = washButtons(dayOffset);
+  // Vitamins and washing for earlier days (today's are on Vandaag), so they can be filled in afterwards.
+  // With the block off Vandaag, only days where something was ticked off show it, today included.
+  const dailyRow = (block, type, wrap, el, buttons) => {
+    const show = shown(block) ? dayOffset !== 0 : entries.some(e => e.type === type && inDay(e));
+    $(wrap).hidden = !show;
+    if (show) $(el).innerHTML = buttons(dayOffset);
+  };
+  dailyRow('vitamin', 'vitamin', '#vit-day-wrap', '#vit-day', vitaminButtons);
+  dailyRow('wash', 'bath', '#wash-day-wrap', '#wash-day', washButtons);
 
   // Stats
   const feeds = list.filter(e => e.type === 'feed');
@@ -1007,6 +1014,7 @@ function renderCry() {
   $('#cry-running').hidden = !running;
   const card = $('#cry-card');
   card.classList.toggle('running', Boolean(running));
+  card.hidden = !running && !shown('cry'); // a running spell always shows, to stop it
   // While crying, the card moves to the top of Vandaag; otherwise it sits below the diapers.
   const anchor = running ? $('#vit-banner') : $('.diaper-widget');
   if (anchor.nextElementSibling !== card) anchor.after(card);
@@ -1903,19 +1911,26 @@ function tempStat(list) {
 }
 
 // Vandaag: the latest reading for a day after measuring, with advice when it is not normal.
+// With the block switched on it stays, as a button to measure.
 function renderTemp() {
   const last = entries.find(isTemp);
-  const show = Boolean(last) && Date.now() - new Date(last.occurred_at) < TEMP_SHOW;
+  const recent = Boolean(last) && Date.now() - new Date(last.occurred_at) < TEMP_SHOW;
+  const show = recent || shown('temp');
   $('#temp-card').hidden = !show;
   if (!show) return;
-  const adv = tempAdviceFor(last);
-  const m = tempMethod(last.kind);
+  const adv = recent ? tempAdviceFor(last) : null; // no advice on an old reading
+  const m = tempMethod(last?.kind);
   // With fever the card goes to the top of Vandaag; otherwise it sits above the vitamins.
   const card = $('#temp-card');
   const fever = adv?.level === 'call' || adv?.level === 'urgent';
   if (fever) { if ($('#vit-banner').nextElementSibling !== card) $('#vit-banner').after(card); }
   else if ($('#panel-vandaag .widget-grid').previousElementSibling !== card) $('#panel-vandaag .widget-grid').before(card);
   $('#temp-card').className = `widget temp-widget lvl-${adv?.level}`;
+  $('#temp-again-text').textContent = recent ? 'Opnieuw meten' : 'Meten';
+  $('#temp-last').hidden = !last;
+  $('#temp-none').hidden = Boolean(last);
+  $('#temp-alert').hidden = true;
+  if (!last) return;
   $('#temp-now').textContent = tempText(last.temp_c);
   $('#temp-when').textContent = [`${ago(last.occurred_at)} om ${fmtTime(last.occurred_at)}`, m ? m.label.toLowerCase() : '', adv?.level === 'ok' ? adv.short : ''].filter(Boolean).join(' · ');
   $('#temp-last').dataset.id = last.id;
@@ -2631,12 +2646,12 @@ async function saveSex() {
   }
 }
 
-// Pick up changes another caregiver made to the log itself (like the birth date).
+// Pick up changes another caregiver made to the log itself (like the birth date or the home screen).
 async function refreshSpace() {
   if (!isShared || !me) return;
   try {
     const fresh = (await cloud.mySpaces(me.user.id)).find(s => s.id === me.space.id);
-    if (fresh) { Object.assign(me.space, fresh); renderAge(); renderGrowth(); }
+    if (fresh) { Object.assign(me.space, fresh); render(); }
   } catch (err) { console.warn(err); }
 }
 
@@ -2658,6 +2673,57 @@ $('#settings-dialog').addEventListener('close', async () => {
   } catch (err) {
     console.error(err);
     toast(`Naam niet opgeslagen: ${err.message}`);
+  }
+});
+
+// ---------- home screen: which blocks are on Vandaag ----------
+function homeChoices() {
+  if (isShared) return me?.space.home || {};
+  try { return JSON.parse(safeGet(HOME_KEY)) || {}; } catch { return {}; }
+}
+function shown(key) { return blockShown(homeChoices(), key); }
+
+// The blocks without a state of their own. Feed, crying and temperature decide for themselves,
+// because something running (or just measured) shows either way.
+function renderHome() {
+  for (const el of document.querySelectorAll('#panel-vandaag [data-block]')) el.hidden = !shown(el.dataset.block);
+  const grid = $('#panel-vandaag .widget-grid');
+  grid.hidden = [...grid.children].every(el => el.hidden);
+  const on = HOME_BLOCKS.filter(b => shown(b.key)).length;
+  $('#home-empty').hidden = on > 0;
+  $('#home-edit').hidden = on === 0; // the empty state has its own button
+  $('#samen-home').textContent = `${on} van ${HOME_BLOCKS.length} blokken`;
+}
+
+function openHome() {
+  $('#home-who').textContent = isShared
+    ? `Dit geldt voor iedereen die meelogt voor ${me.space.name || 'deze baby'}.`
+    : '';
+  $('#home-list').innerHTML = HOME_BLOCKS.map(b => `<label class="home-row">
+      <span class="chip-ic ${b.tone}">${icon(b.icon)}</span>
+      <span class="t"><b>${b.label}</b>${b.hint ? `<small>${b.hint}</small>` : ''}</span>
+      <input type="checkbox" role="switch" data-home="${b.key}"${shown(b.key) ? ' checked' : ''}><span class="sw" aria-hidden="true"></span>
+    </label>`).join('');
+  showSheet($('#home-dialog'));
+}
+$('#home-edit').addEventListener('click', openHome);
+$('#home-empty-btn').addEventListener('click', openHome);
+$('#home-setting').addEventListener('click', openHome);
+
+$('#home-dialog').addEventListener('close', async () => {
+  const changed = {};
+  for (const box of $('#home-list').querySelectorAll('[data-home]')) {
+    if (box.checked !== shown(box.dataset.home)) changed[box.dataset.home] = box.checked;
+  }
+  if (!Object.keys(changed).length) return;
+  try {
+    if (isShared) me.space.home = await saving(cloud.setHome(me.space.id, changed));
+    else safeSet(HOME_KEY, JSON.stringify({ ...homeChoices(), ...changed }));
+    render();
+    toast('Homescherm aangepast');
+  } catch (err) {
+    console.error(err);
+    toast(`Homescherm niet opgeslagen: ${err.message}`);
   }
 });
 
@@ -2966,24 +3032,31 @@ $('#alc-how').addEventListener('click', ev => {
   ev.currentTarget.setAttribute('aria-expanded', String(open));
 });
 
-// Plus button: one sheet to log anything.
+// Plus button: one sheet to log anything. Some tiles open a row of choices below the grid.
+const QUICK_MORE = ['diaper', 'alc', 'vit', 'wash'];
+function quickMore(name) {
+  if (name === 'vit') $('#quick-vit').innerHTML = vitaminButtons(0);
+  if (name === 'wash') $('#quick-wash').innerHTML = washButtons(0);
+  for (const n of QUICK_MORE) $(`#quick-${n}`).hidden = n !== name;
+  if (name) $(`#quick-${name}`).scrollIntoView({ block: 'nearest' });
+}
 $('#quick-btn').addEventListener('click', () => {
   const s = activeSession();
   $('#quick-feed-title').textContent = s ? 'Voeding afronden' : 'Voeding starten';
   $('#quick-feed-sub').textContent = s ? `Bezig sinds ${fmtTime(s.occurred_at)}` : 'Timer per borst, fles erbij';
-  $('#quick-diaper').hidden = true;
-  $('#quick-alc').hidden = true;
+  quickMore(null);
   const c = activeCry();
   $('#quick-cry-title').textContent = c ? 'Huilbui afgelopen' : 'Huilbui';
   $('#quick-cry-sub').textContent = c ? `Bezig sinds ${fmtTime(c.occurred_at)}` : 'Hevig huilen: start de timer';
   showSheet($('#quick-dialog'));
 });
 $('#quick-dialog').addEventListener('click', ev => {
-  const btn = ev.target.closest('[data-quick], [data-qdiaper], [data-qalc]');
+  const btn = ev.target.closest('[data-quick], [data-qdiaper], [data-qalc], .vit-btn');
   if (!btn) return;
   const close = () => $('#quick-dialog').close();
   if (btn.dataset.qdiaper) { close(); showTab('vandaag'); logDiaper(btn.dataset.qdiaper, null); return; }
   if (btn.dataset.qalc) { close(); showTab('vandaag'); logAlcohol(btn.dataset.qalc, null); return; }
+  if (btn.matches('.vit-btn')) { close(); toggleDaily(btn.dataset.type || 'vitamin', btn.dataset.kind, 0, btn); return; }
   switch (btn.dataset.quick) {
     case 'feed': {
       close(); showTab('vandaag');
@@ -2993,8 +3066,10 @@ $('#quick-dialog').addEventListener('click', ev => {
     }
     case 'past': close(); openSession(null, 'new'); break;
     case 'cry': close(); showTab('vandaag'); if (activeCry()) stopCry(); else startCry(0, null); break;
-    case 'diaper': $('#quick-alc').hidden = true; $('#quick-diaper').hidden = false; break;
-    case 'alcohol': $('#quick-diaper').hidden = true; $('#quick-alc').hidden = false; break;
+    case 'diaper': quickMore('diaper'); break;
+    case 'vitamin': quickMore('vit'); break;
+    case 'wash': quickMore('wash'); break;
+    case 'alcohol': quickMore('alc'); break;
     case 'weight': close(); openWeight(null); break;
     case 'length': close(); openLength(null); break;
     case 'temp': close(); openTemp(null); break;
