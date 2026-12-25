@@ -8,6 +8,7 @@ import { TEMP_METHODS, TEMP_SOURCES, tempMethod, tempText, parseTemp, tempAdvice
 import { sleepIn, lastSleep, awakeBefore, alignSleep } from './sleep.js';
 import { CRY_SIGNS, CRY_HELP, CRY_SOURCES, signsOf, helpOf, cryTags, cryDays, topKeys } from './cry.js';
 import { HOME_BLOCKS, blockShown } from './home.js';
+import { NEWS, unseenNews, markNewsSeen } from './news.js';
 
 const $ = sel => document.querySelector(sel);
 const NAME_KEY = 'babylog.name';
@@ -322,6 +323,7 @@ function resumable() {
 
 function render() {
   renderAge();
+  renderNews();
   renderStatus();
   renderToday();
   renderSamen();
@@ -3032,6 +3034,67 @@ $('#home-dialog').addEventListener('close', async () => {
   }
 });
 
+// ---------- what's new (js/news.js) ----------
+// Where the row or button of a news item takes you.
+const NEWS_ACTIONS = {
+  sleep: () => { if (activeSleep()) showTab('vandaag'); else openSleep(null); },
+  home: openHome,
+  diaper: () => {
+    const last = entries.find(e => e.type === 'diaper');
+    if (last) openEntry(last.id); else showTab('vandaag');
+  },
+  install: () => $('#install-row').click(),
+};
+// No point in explaining the home screen to someone who already opens the app from there.
+const newsAction = n => (n.go === 'install' && $('#install-row').hidden ? null : NEWS_ACTIONS[n.go]);
+
+function renderNews() {
+  const news = unseenNews(me?.user.created_at);
+  // Not in the way while timing a feed or a crying spell; it comes back afterwards.
+  $('#news-card').hidden = !news.length || Boolean(activeSession() || activeCry());
+  const html = news.slice(0, 3).map(n => `<button type="button" class="news-row" data-news="${n.id}">
+      <span class="chip-ic ${n.tone}">${icon(n.icon)}</span><span class="t">${n.title}</span>${icon('chevron-right')}
+    </button>`).join('');
+  const el = $('#news-rows');
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+  $('#news-all').textContent = news.length > 3 ? `Alle ${news.length} bekijken` : 'Meer uitleg';
+}
+
+function newsDate(iso) {
+  const d = new Date(iso);
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year });
+}
+
+// Opening the full list counts as having seen it all, so the card goes away.
+function openNews() {
+  let day = '';
+  $('#news-list').innerHTML = NEWS.map(n => {
+    const date = newsDate(n.at);
+    const head = date === day ? '' : `<h3 class="news-date">${date}</h3>`;
+    day = date;
+    return `${head}<div class="news-item">
+      <span class="chip-ic ${n.tone}">${icon(n.icon)}</span>
+      <div class="t"><b>${n.title}</b><p>${n.text}</p>${
+        newsAction(n) ? `<button type="button" class="pill-btn" data-news="${n.id}">${n.button}</button>` : ''}</div>
+    </div>`;
+  }).join('');
+  showSheet($('#news-dialog'));
+  markNewsSeen();
+  renderNews();
+}
+for (const sel of ['#news-rows', '#news-list']) {
+  $(sel).addEventListener('click', ev => {
+    const id = ev.target.closest('[data-news]')?.dataset.news;
+    if (!id) return;
+    $('#news-dialog').close();
+    (newsAction(NEWS.find(n => n.id === id)) || openNews)();
+  });
+}
+$('#news-all').addEventListener('click', openNews);
+$('#news-row').addEventListener('click', openNews);
+$('#news-close').addEventListener('click', () => { markNewsSeen(); renderNews(); });
+
 // ---------- caregivers and invites (shared mode) ----------
 async function loadMembers() {
   const rows = await cloud.listMembers(me.space.id);
@@ -3424,6 +3487,7 @@ async function start() {
     }
   } else {
     spaceId = localSpaceId();
+    if (safeGet(NAME_KEY) === null) markNewsSeen(); // first visit: everything is new, so nothing is news
     banner('Alleen op dit apparaat opgeslagen. Koppel Supabase om te delen met anderen.');
   }
 

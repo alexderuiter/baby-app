@@ -144,6 +144,16 @@
       <div id="due-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="due-text"></span></div>
       <div id="vit-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="vit-banner-text"></span></div>
 
+      <!-- What's new (js/news.js). While it shows, the install card below waits its turn (styles.css). -->
+      <section class="widget news-card" id="news-card" aria-labelledby="news-card-title" hidden>
+        <div class="news-head">
+          <h2 id="news-card-title">Nieuw in Hello You</h2>
+          <button type="button" class="icon-btn" id="news-close" aria-label="Nieuws sluiten"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <div id="news-rows"></div>
+        <button type="button" class="link-btn subtle news-all" id="news-all"></button>
+      </section>
+
       <div class="widget install-card" id="install-card" hidden>
         <span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-phone-plus"/></svg></span>
         <div class="install-text">
@@ -459,6 +469,7 @@
         <button type="button" class="row-btn setting" data-settings><span>Herinnering voeding</span><span class="val" id="samen-interval"></span></button>
         <button type="button" class="row-btn setting" data-settings><span>Je naam</span><span class="val" id="samen-myname"></span></button>
         <button type="button" class="row-btn setting" id="install-row"><span>Op je <span data-install-place>beginscherm</span> zetten</span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button type="button" class="row-btn setting" id="news-row"><span>Wat is er nieuw</span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button type="button" class="row-btn setting" id="settings-btn"><span>Alle instellingen</span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
       </div>
       <p class="muted center">Weergave volgt automatisch licht of donker van je telefoon.</p>
@@ -852,6 +863,17 @@
         <span class="spacer"></span>
         <button value="save" class="primary">Klaar</button>
       </div>
+    </form>
+  </dialog>
+
+  <!-- Everything that's new, by date (js/news.js) -->
+  <dialog id="news-dialog" class="sheet">
+    <form method="dialog">
+      <div class="quick-head">
+        <h2 tabindex="-1" autofocus>Wat is er nieuw</h2>
+        <button value="cancel" class="close-btn" aria-label="Sluiten"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <div id="news-list"></div>
     </form>
   </dialog>
 
