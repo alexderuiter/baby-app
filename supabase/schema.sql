@@ -20,10 +20,12 @@ create table if not exists public.spaces (
   created_by  uuid default auth.uid() references auth.users (id) on delete set null,
   created_at  timestamptz not null default now(),
   birth_date  date,
-  birth_time  time
+  birth_time  time,
+  home        jsonb not null default '{}'::jsonb -- shown/hidden blocks on Vandaag, see js/home.js
 );
 alter table public.spaces add column if not exists birth_date date;
 alter table public.spaces add column if not exists birth_time time;
+alter table public.spaces add column if not exists home jsonb not null default '{}'::jsonb;
 
 create table if not exists public.members (
   space_id     uuid not null references public.spaces (id) on delete cascade,
@@ -48,7 +50,7 @@ create index if not exists invites_space_idx on public.invites (space_id);
 create table if not exists public.entries (
   id              uuid primary key default gen_random_uuid(),
   space_id        uuid not null references public.spaces (id) on delete cascade,
-  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'length', 'temp', 'note', 'alcohol', 'cry')),
+  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'length', 'temp', 'note', 'alcohol', 'cry', 'sleep')),
   kind            text not null check (
                     -- 'session' = a feeding session (left/right/bottle are older single entries)
                     (type = 'feed'   and kind in ('session', 'left', 'right', 'bottle')) or
@@ -68,11 +70,13 @@ create table if not exists public.entries (
                     -- one standard glass of alcohol drunk by the breastfeeding mother
                     (type = 'alcohol' and kind in ('beer', 'wine', 'spirits')) or
                     -- a crying spell, occurred_at to ended_at; signs and what helped in tags
-                    (type = 'cry'     and kind = 'cry')
+                    (type = 'cry'     and kind = 'cry') or
+                    -- a nap or night, occurred_at to ended_at
+                    (type = 'sleep'   and kind = 'sleep')
                   ),
   amount_ml       integer check (amount_ml is null or (amount_ml > 0 and amount_ml < 1000)),
   note            text check (note is null or char_length(note) <= 1000),
-  -- Feeding sessions and crying spells: run from occurred_at to ended_at (null while still running).
+  -- Feeding sessions, crying spells and sleep: run from occurred_at to ended_at (null while still running).
   ended_at         timestamptz,
   left_sec         integer check (left_sec  is null or left_sec  between 0 and 36000),
   right_sec        integer check (right_sec is null or right_sec between 0 and 36000),
@@ -133,6 +137,22 @@ begin
   where s.id = space;
 end $$;
 
+-- Merges the given choices into the stored ones, so two caregivers changing different blocks don't undo each other.
+create or replace function public.set_home(space uuid, choices jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare result jsonb;
+begin
+  if not public.is_member(space) then raise exception 'Not a caregiver of this log'; end if;
+  if choices is null or jsonb_typeof(choices) <> 'object' or length(choices::text) > 1000
+     or exists (select 1 from jsonb_each(choices) c where jsonb_typeof(c.value) <> 'boolean') then
+    raise exception 'Invalid home screen choices';
+  end if;
+  update spaces s set home = s.home || choices where s.id = space and length((s.home || choices)::text) <= 2000
+  returning s.home into result;
+  if result is null then raise exception 'Invalid home screen choices'; end if;
+  return result;
+end $$;
+
 -- What an invite link points to, so the join screen can say "Alex invited you to Mila's log".
 -- Callable before signing in; only works if you have the token.
 drop function if exists public.invite_preview(text);
@@ -173,6 +193,8 @@ grant execute on function public.accept_invite(text, text) to authenticated;
 grant execute on function public.invite_preview(text)      to anon, authenticated;
 revoke all on function public.set_birth(uuid, date, time) from public;
 grant execute on function public.set_birth(uuid, date, time) to authenticated;
+revoke all on function public.set_home(uuid, jsonb) from public, anon;
+grant execute on function public.set_home(uuid, jsonb) to authenticated;
 
 -- ---------- row-level security ----------
 

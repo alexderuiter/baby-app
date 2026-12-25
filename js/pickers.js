@@ -53,7 +53,7 @@ function holdRepeat(btn, action) {
  *   tp.set(iso | null); tp.iso; tp.touched; tp.onChange = () => {...}
  */
 export class TimePicker {
-  constructor(el, { label, nullable = false, nullText = 'Nog bezig', emptyAction = 'Eindtijd invullen', steps = [-30, -15, -5, 5, 15] } = {}) {
+  constructor(el, { label, nullable = false, nullText = 'Nog bezig', emptyAction = 'Eindtijd invullen', clearText = 'Geen eindtijd, nog bezig', steps = [-30, -15, -5, 5, 15] } = {}) {
     this.el = el;
     this.nullable = nullable;
     this.date = null;
@@ -76,7 +76,7 @@ export class TimePicker {
         ${steps.map(s => `<button type="button" data-step="${s}" aria-label="${Math.abs(s)} minuten ${s < 0 ? 'eerder' : 'later'}">${s < 0 ? '−' : '+'}${Math.abs(s)}</button>`).join('')}
         <button type="button" data-now class="tp-now">Nu</button>
       </div>
-      ${nullable ? `<button type="button" class="link-btn subtle tp-clear">Geen eindtijd, nog bezig</button>` : ''}`;
+      ${nullable ? `<button type="button" class="link-btn subtle tp-clear">${clearText}</button>` : ''}`;
     this.timeEl = el.querySelector('.tp-time');
     this.dayEl = el.querySelector('.tp-day');
     this.dateEl = el.querySelector('.tp-date');
@@ -89,7 +89,7 @@ export class TimePicker {
       if (Number.isNaN(h) || Number.isNaN(m)) return; // cleared on iOS: keep the last time
       const d = new Date(this.date || new Date());
       d.setHours(h, m, 0, 0);
-      this.change(d, { keepTime: true });
+      this.change(d, { keepTime: true, via: 'time' });
     };
     this.timeEl.addEventListener('input', onTime);
     this.timeEl.addEventListener('change', onTime);
@@ -109,7 +109,7 @@ export class TimePicker {
   setDay(key) {
     const [y, mo, d] = key.split('-').map(Number);
     const base = this.date || new Date();
-    this.change(new Date(y, mo - 1, d, base.getHours(), base.getMinutes()));
+    this.change(new Date(y, mo - 1, d, base.getHours(), base.getMinutes()), { via: 'day' });
   }
 
   shift(minutes) {
@@ -119,13 +119,14 @@ export class TimePicker {
     this.change(d);
   }
 
-  change(date, { keepTime = false } = {}) {
+  // via: what was changed ('time' typed, 'day' picked, otherwise a step or Nu); passed on to onChange.
+  change(date, { keepTime = false, via = 'step' } = {}) {
     if (date && this.max && date > this.max) date = new Date(this.max);
     if (date) date.setSeconds(0, 0);
     this.date = date;
     this.touched = true;
     this.render(keepTime);
-    this.onChange?.();
+    this.onChange?.(via);
   }
 
   set(iso) {

@@ -5,7 +5,9 @@ import * as growth from './growth.js';
 import * as U from './units.js';
 import { POO_COLORS, POO_SOURCES, pooOf, pooColor, withPoo, pooAdvice } from './poop.js';
 import { TEMP_METHODS, TEMP_SOURCES, tempMethod, tempText, parseTemp, tempAdvice } from './temp.js';
+import { sleepIn, lastSleep, awakeBefore, alignSleep } from './sleep.js';
 import { CRY_SIGNS, CRY_HELP, CRY_SOURCES, signsOf, helpOf, cryTags, cryDays, topKeys } from './cry.js';
+import { HOME_BLOCKS, blockShown } from './home.js';
 
 const $ = sel => document.querySelector(sel);
 const NAME_KEY = 'babylog.name';
@@ -14,6 +16,7 @@ const INTERVAL_KEY = 'babylog.intervalHours';
 const MILK_KEY = 'babylog.lastMilk';
 const BIRTH_KEY = 'babylog.birth';
 const SEX_KEY = 'babylog.sex';
+const HOME_KEY = 'babylog.home';
 const MIN = 60000;
 const HOUR = 60 * MIN;
 
@@ -22,6 +25,7 @@ const LABELS = {
   diaper: { wet: 'Natte luier', dirty: 'Poepluier', both: 'Natte luier + poep' },
   alcohol: { beer: 'Glas bier', wine: 'Glas wijn', spirits: 'Glas sterke drank' },
   cry: { cry: 'Huilbui' },
+  sleep: { sleep: 'Slaap' },
 };
 // Standard end-of-feed options. Stored as these keys in entries.tags.
 const TAGS_HOW = {
@@ -94,6 +98,7 @@ function duration(ms) {
   const d = Math.floor(h / 24);
   return `${d}d ${h % 24}u`;
 }
+const spanText = ms => duration(ms).replace('zojuist', '<1 min'); // how long something took
 const ago = iso => {
   const d = duration(Date.now() - new Date(iso));
   return d === 'zojuist' ? d : `${d} geleden`;
@@ -114,6 +119,7 @@ const isGrowth = e => isWeight(e) || isLength(e); // measurements: no part of th
 const isNote = e => e.type === 'note';
 const isAlcohol = e => e.type === 'alcohol';
 const isCry = e => e.type === 'cry';
+const isSleep = e => e.type === 'sleep';
 const isTemp = e => e.type === 'temp';
 const isSession = e => e.type === 'feed' && e.kind === 'session';
 const isRunning = e => isSession(e) && !e.ended_at;
@@ -138,6 +144,7 @@ function describe(e) {
   if (isLength(e)) return `Lengte · ${cm(e.length_mm)}`;
   if (isTemp(e)) return `Temperatuur · ${tempText(e.temp_c)}${tempMethod(e.kind) ? ` ${tempMethod(e.kind).label.toLowerCase()}` : ''}`;
   if (isCry(e)) return e.ended_at ? `Huilbui · ${cryDur(new Date(e.ended_at) - new Date(e.occurred_at))}` : 'Huilbui';
+  if (isSleep(e)) return e.ended_at ? `Slaap · ${spanText(new Date(e.ended_at) - new Date(e.occurred_at))}` : 'Slaap';
   if (isSession(e)) {
     const parts = [];
     // Breast minutes in the order they were given: the side the feed began with comes first.
@@ -296,6 +303,17 @@ function runningBout(s) {
   const sec = (Date.now() - new Date(s.timer_started_at)) / 1000;
   return sec >= 5 ? [boutTag(s.timer_side, s.timer_started_at, sec)] : [];
 }
+// When a running feed really ended, if we can tell: breast only and the timer is stopped, so the
+// moment it last stopped (or the old end of a reopened feed that wasn't timed further).
+// Null when a timer still runs, a bottle was given, or nothing was timed: then "now" is the best guess.
+function lastPause(s, ml = s?.amount_ml) {
+  if (!s || ml || s.timer_side) return null;
+  const ends = boutsOf(s).map(b => +new Date(b.at) + b.sec * 1000);
+  const reopened = reopenInfo(s);
+  if (reopened) ends.push(+new Date(reopened.ended_at));
+  const end = Math.max(...ends);
+  return end >= +new Date(s.occurred_at) && end <= Date.now() ? new Date(end).toISOString() : null;
+}
 // The feed that can still be continued: the latest feed, a finished session, nothing running.
 function resumable() {
   const f = lastFeed();
@@ -309,11 +327,13 @@ function render() {
   renderSamen();
   renderAlcohol();
   renderActive();
+  renderSleep();
   renderCry();
   renderTemp();
   renderCryOverview();
   renderVitamins();
   renderWash();
+  renderHome();
   renderWeight();
   renderLength();
   renderGrowth();
@@ -347,7 +367,7 @@ function renderStatus() {
   $('#resume-feed').hidden = !showResume;
   if (showResume) $('#resume-feed-text').textContent = `Verder met voeding van ${fmtTime(r.occurred_at)}`;
   $('#next-feed').hidden = !due; // the ring shows the next time; the text only once it's due
-  $('#due-banner').hidden = !due;
+  $('#due-banner').hidden = !due || !shown('feed');
   if (due) {
     $('#due-text').textContent =
       `De laatste voeding begon ${duration(Date.now() - new Date(feed.occurred_at))} geleden. Misschien tijd voor een voeding, als de baby eraan toe is.`;
@@ -361,6 +381,7 @@ function renderStatus() {
     ? `${describe(diaper)}${isSuper(diaper) ? ' · superluier' : ''} om ${fmtTime(diaper.occurred_at)}`
     : 'Nog niets gelogd';
   renderPooRow(diaper);
+  renderDiaperTemp(diaper);
 }
 
 // ---------- poop colour ----------
@@ -457,7 +478,7 @@ function renderToday() {
 }
 
 const initial = name => escapeHtml((name || '?').trim().charAt(0).toUpperCase() || '?');
-const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', length: 'lengte', temp: 'temperatuur', note: 'notitie', alcohol: 'glas', cry: 'huilbui' };
+const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', length: 'lengte', temp: 'temperatuur', note: 'notitie', alcohol: 'glas', cry: 'huilbui', sleep: 'slaapje' };
 const AVATAR_TONES = ['ink', 'teal', 'coral', 'indigo', 'amber'];
 
 // Samen tab: the baby, the caregivers and a few settings at a glance.
@@ -527,7 +548,7 @@ function renderVitamins() {
 
 function renderVitaminBanner() {
   const missing = Object.keys(VITAMINS).filter(k => !vitaminsOn(k, 0).length);
-  const show = new Date().getHours() >= VIT_REMIND_HOUR && missing.length > 0;
+  const show = shown('vitamin') && new Date().getHours() >= VIT_REMIND_HOUR && missing.length > 0;
   $('#vit-banner').hidden = !show;
   if (!show) return;
   const text = missing.length === 2
@@ -608,7 +629,7 @@ function renderWash() {
 
 function renderActive() {
   const s = activeSession();
-  $('#feed-card').hidden = Boolean(s); // the session card takes its place
+  $('#feed-card').hidden = Boolean(s) || !shown('feed'); // the session card takes its place
   $('#feed-active').hidden = !s;
   if (!s) return;
   const reopened = reopenInfo(s);
@@ -642,16 +663,22 @@ function renderDay() {
   const from = startOfDay(dayOffset);
   const to = startOfDay(dayOffset + 1);
   const inDay = e => { const t = new Date(e.occurred_at); return t >= from && t < to; };
-  const list = entries.filter(e => inDay(e) && !isVitamin(e) && !isBath(e) && !isNote(e));
+  // A night belongs to both days: the one it began on and the one the baby woke up on.
+  const sleptInto = e => isSleep(e) && new Date(e.occurred_at) < from && (!e.ended_at || new Date(e.ended_at) > from) && from <= new Date();
+  const list = entries.filter(e => (inDay(e) || sleptInto(e)) && !isVitamin(e) && !isBath(e) && !isNote(e));
   renderNotes();
   $('#day-title').textContent = dayLabel(from);
   $('#day-next').disabled = dayOffset >= 0;
 
-  // Vitamins for earlier days (today's are with the buttons above), so they can be filled in afterwards.
-  $('#vit-day-wrap').hidden = dayOffset === 0;
-  if (dayOffset !== 0) $('#vit-day').innerHTML = vitaminButtons(dayOffset);
-  $('#wash-day-wrap').hidden = dayOffset === 0;
-  if (dayOffset !== 0) $('#wash-day').innerHTML = washButtons(dayOffset);
+  // Vitamins and washing for earlier days (today's are on Vandaag), so they can be filled in afterwards.
+  // With the block off Vandaag, only days where something was ticked off show it, today included.
+  const dailyRow = (block, type, wrap, el, buttons) => {
+    const show = shown(block) ? dayOffset !== 0 : entries.some(e => e.type === type && inDay(e));
+    $(wrap).hidden = !show;
+    if (show) $(el).innerHTML = buttons(dayOffset);
+  };
+  dailyRow('vitamin', 'vitamin', '#vit-day-wrap', '#vit-day', vitaminButtons);
+  dailyRow('wash', 'bath', '#wash-day-wrap', '#wash-day', washButtons);
 
   // Stats
   const feeds = list.filter(e => e.type === 'feed');
@@ -682,15 +709,20 @@ function renderDay() {
     stat(wet, 'nat'),
     stat(dirty, 'poep'),
     mlSplit,
+    sleepStat(list, from, to),
     cryStat(list, from, to),
     tempStat(list),
     superStat(list),
   ].join('') : '';
 
-  // 24-hour bar: blocks for feeds, ticks for diapers.
+  // 24-hour bar: blocks for feeds, ticks for diapers, a band behind them for sleep.
   const pct = t => Math.min(100, Math.max(0, ((new Date(t) - from) / (to - from)) * 100));
   const now = new Date();
   let bar = '';
+  for (const e of list.filter(isSleep)) {
+    const s = pct(e.occurred_at);
+    bar += `<span class="blk sleep" style="left:${s}%;width:${Math.max(0.8, pct(e.ended_at || now) - s)}%"></span>`;
+  }
   for (const e of list) {
     if (e.type === 'feed') {
       const end = e.ended_at || (isRunning(e) ? now.toISOString() : new Date(new Date(e.occurred_at).getTime() + 15 * MIN).toISOString());
@@ -716,10 +748,10 @@ function renderDay() {
     const same = isWeight(e) ? weights : isLength(e) ? lengths : entries.filter(x => x.type === e.type);
     const prev = same[same.findIndex(x => x.id === e.id) + 1];
     const gapMs = prev ? new Date(e.occurred_at) - new Date(prev.occurred_at) : 0;
-    const gap = isCry(e) || isTemp(e) ? '' : isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
+    const gap = isCry(e) || isTemp(e) || isSleep(e) ? '' : isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
       : isLength(e) ? (prev ? signedCm(e.length_mm - prev.length_mm) : '')
       : gapMs >= MIN ? `+${duration(gapMs)}` : '';
-    const time = (isSession(e) || isCry(e)) && e.ended_at
+    const time = (isSession(e) || isCry(e) || isSleep(e)) && e.ended_at
       ? `${fmtTime(e.occurred_at)}<small>${fmtTime(e.ended_at)}</small>`
       : fmtTime(e.occurred_at);
     const tags = isCry(e)
@@ -730,6 +762,7 @@ function renderDay() {
       isRunning(e) || (isCry(e) && !e.ended_at) ? 'bezig' : '',
       isSession(e) && boutsOf(e).length > 1 ? `${boutsOf(e).length}× getimed` : '',
       isTemp(e) ? tempAdviceFor(e)?.short || '' : '',
+      isSleep(e) ? sleepSub(e, from) : '',
       tags.join(', '),
       e.note,
       nameFor(e) ? `door ${nameFor(e)}` : '',
@@ -737,7 +770,7 @@ function renderDay() {
     const pill = isSuper(e) ? `<span class="super-pill">${icon('zap')}Superluier</span> ` : '';
     return `<li><button class="entry ${e.type}${isSuper(e) ? ' super' : ''}${isTemp(e) ? ` lvl-${tempAdviceFor(e)?.level}` : ''}" data-id="${escapeHtml(e.id)}">
       <span class="time">${time}</span>
-      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isLength(e) ? 'ruler' : isTemp(e) ? 'thermometer' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : isCry(e) ? 'cry' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
+      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isLength(e) ? 'ruler' : isTemp(e) ? 'thermometer' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : isCry(e) ? 'cry' : isSleep(e) ? 'moon' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
       <span class="what">${escapeHtml(describe(e))}${sub || pill ? `<small>${pill}${escapeHtml(sub)}</small>` : ''}</span>
       <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isLength(e) || isTemp(e) ? 'meting' : isAlcohol(e) ? 'glas' : isCry(e) ? 'huilbui' : 'luier'}">${gap}</span>
     </button></li>`;
@@ -994,7 +1027,7 @@ function allCries() {
 }
 const activeCry = () => allCries().find(e => !e.ended_at);
 const cryMs = e => (e.ended_at ? new Date(e.ended_at) : new Date()) - new Date(e.occurred_at);
-const cryDur = ms => duration(ms).replace('zojuist', '<1 min');
+const cryDur = spanText;
 const cryChips = (el, labels, selected) => {
   el.innerHTML = Object.entries(labels).map(([key, label]) =>
     `<button type="button" class="chip" data-key="${key}" aria-pressed="${selected.includes(key)}">${label}</button>`).join('');
@@ -1007,8 +1040,9 @@ function renderCry() {
   $('#cry-running').hidden = !running;
   const card = $('#cry-card');
   card.classList.toggle('running', Boolean(running));
-  // While crying, the card moves to the top of Vandaag; otherwise it sits below the diapers.
-  const anchor = running ? $('#vit-banner') : $('.diaper-widget');
+  card.hidden = !running && !shown('cry'); // a running spell always shows, to stop it
+  // While crying, the card moves to the top of Vandaag; otherwise it sits below the sleep card.
+  const anchor = running ? $('#vit-banner') : $('#sleep-card');
   if (anchor.nextElementSibling !== card) anchor.after(card);
   if (running) {
     const sec = Math.max(0, (Date.now() - new Date(running.occurred_at)) / 1000);
@@ -1302,6 +1336,187 @@ $('#cry-when').addEventListener('click', ev => {
   ev.currentTarget.setAttribute('aria-expanded', String(open));
 });
 
+// ---------- sleep ----------
+// A nap or night: an entry of type 'sleep' from occurred_at to ended_at (null while still asleep). See js/sleep.js.
+const sleepStartPicker = new TimePicker($('#sl-start'), { label: 'In slaap' });
+const sleepEndPicker = new TimePicker($('#sl-end'), {
+  label: 'Wakker', nullable: true, nullText: 'Slaapt nog', emptyAction: 'Eindtijd invullen', clearText: 'Slaapt nog, geen eindtijd',
+});
+const AWAKE_MAX = 12 * HOUR;       // longer than this without a nap: probably not logged, so don't claim "awake"
+const SLEEP_FORGOTTEN = 14 * HOUR; // asleep longer than this: probably forgot to stop it
+let sleepSheet = null;
+let sleepBusy = false;
+
+const sleeps = () => entries.filter(isSleep);
+const activeSleep = () => entries.find(e => isSleep(e) && !e.ended_at);
+
+function renderSleep() {
+  const running = activeSleep();
+  const now = Date.now();
+  $('#sleep-card').classList.toggle('running', Boolean(running));
+  $('#sleep-card').hidden = !running && !shown('sleep'); // a running sleep always shows, to end it
+  $('#sleep-edit').hidden = !running;
+  $('#sleep-past').hidden = Boolean(running);
+  $('#sleep-q').textContent = running ? 'Is wakker. Sinds:' : 'Slaapt nu. Sinds:';
+  const elapsed = running ? now - new Date(running.occurred_at) : Infinity;
+  for (const b of $('#sleep-starts').children) b.disabled = Number(b.dataset.ago) * MIN > elapsed && b.dataset.ago !== '0';
+  const todayMs = sleepIn(sleeps(), +startOfDay(), now, now);
+  const today = todayMs >= MIN ? `vandaag ${hoursText(todayMs)} geslapen` : '';
+  if (running) {
+    $('#sleep-now').textContent = `Slaapt ${spanText(elapsed)}`;
+    $('#sleep-detail').textContent = elapsed > SLEEP_FORGOTTEN
+      ? `${whenText(running.occurred_at)} in slaap gevallen. Vergeten te stoppen? Tik op Aanpassen.`
+      : [`Sinds ${fmtTime(running.occurred_at)}`, today].filter(Boolean).join(' · ');
+    return;
+  }
+  const last = lastSleep(sleeps());
+  const awake = last ? now - new Date(last.ended_at) : Infinity;
+  $('#sleep-now').textContent = awake < AWAKE_MAX ? `${spanText(awake)} wakker` : '–';
+  $('#sleep-detail').textContent = awake < AWAKE_MAX
+    ? [`Sliep ${fmtTime(last.occurred_at)}–${fmtTime(last.ended_at)}`, today].filter(Boolean).join(' · ')
+    : last ? `Laatste slaapje: ${dayLabel(new Date(last.ended_at)).toLowerCase()} tot ${fmtTime(last.ended_at)}` : 'Nog geen slaapje gelogd';
+}
+
+function failSleep(err) {
+  console.error(err);
+  toast(/check constraint|violates/i.test(err.message)
+    ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor slaapjes.'
+    : `Niet opgeslagen: ${err.message}`);
+}
+
+// agoMin: it already happened this many minutes ago (you often only get to the phone later).
+const minutesAgo = agoMin => new Date(agoMin ? Math.round(Date.now() / MIN) * MIN - agoMin * MIN : Date.now()).toISOString();
+
+async function startSleep(agoMin = 0) {
+  if (sleepBusy || activeSleep()) return;
+  sleepBusy = true;
+  try {
+    const row = await addEntry({ type: 'sleep', kind: 'sleep', occurred_at: minutesAgo(agoMin), ended_at: null });
+    loggedToast(row, 'Slaapje gestart', { sub: `Sinds ${fmtTime(row.occurred_at)}` });
+  } catch (err) { failSleep(err); } finally { sleepBusy = false; }
+}
+
+async function stopSleep(agoMin = 0) {
+  // Usually one; two when both caregivers started it at the same moment. Awake ends them all.
+  const running = sleeps().filter(e => !e.ended_at);
+  if (sleepBusy || !running.length) return;
+  sleepBusy = true;
+  const at = minutesAgo(agoMin);
+  try {
+    for (const e of running) await patchEntry(e.id, { ended_at: at < e.occurred_at ? e.occurred_at : at });
+    const e = entries.find(x => x.id === running[0].id);
+    loggedToast(e, `Wakker na ${spanText(new Date(e.ended_at) - new Date(e.occurred_at))}`, {
+      sub: `${fmtTime(e.occurred_at)}–${fmtTime(e.ended_at)}`,
+      onUndo: async () => {
+        try { for (const r of running) await patchEntry(r.id, { ended_at: null }); } catch (err) { failSleep(err); }
+      },
+    });
+  } catch (err) { failSleep(err); } finally { sleepBusy = false; }
+}
+
+function openSleep(id) {
+  const e = id ? entries.find(x => x.id === id) : null;
+  sleepSheet = { original: e, start: null, end: null };
+  $('#sleep-title').textContent = e ? 'Slaapje aanpassen' : 'Eerder slaapje';
+  $('#sl-delete').hidden = !e;
+  // "Slaapt nog" only makes sense for the latest sleep, and only one can be running.
+  const running = activeSleep();
+  sleepEndPicker.nullable = e ? running === e || (!running && sleeps()[0] === e) : !running;
+  sleepStartPicker.set(e?.occurred_at ?? new Date(Date.now() - HOUR).toISOString());
+  sleepEndPicker.set(e ? e.ended_at : new Date().toISOString());
+  $('#sl-note').value = e?.note || '';
+  syncSleepSheet();
+  showSheet($('#sleep-dialog'));
+}
+
+function sleepSheetError() {
+  const s = sleepStartPicker.date, e = sleepEndPicker.date;
+  if ((e || s) > Date.now() + MIN) return 'Dat is in de toekomst. Pas de tijd of de dag aan.';
+  if (e && e < s) return 'Wakker worden kan niet voor het in slaap vallen.';
+  return '';
+}
+
+function syncSleepSheet() {
+  const s = sleepStartPicker.date, e = sleepEndPicker.date;
+  sleepSheet.start = s && +s;
+  sleepSheet.end = e && +e;
+  const error = sleepSheetError();
+  $('#sl-duration').textContent = error || (e ? `Geslapen: ${spanText(e - s)}` : `Slaapt nu ${spanText(Date.now() - s)}`);
+  $('#sl-duration').classList.toggle('error', Boolean(error));
+}
+
+// The two times move together, so a night (23:30 to 06:45) needs no day to be picked: see alignSleep().
+function sleepPicked(which, via) {
+  if (!sleepSheet) return;
+  const next = alignSleep({
+    which, via, start: +sleepStartPicker.date, end: sleepEndPicker.date && +sleepEndPicker.date,
+    before: sleepSheet[which], now: Date.now(),
+  });
+  for (const [picker, t] of [[sleepStartPicker, next.start], [sleepEndPicker, next.end]]) {
+    if (t == null || +picker.date === t) continue;
+    picker.date = new Date(t);
+    picker.touched = true;
+    picker.render();
+  }
+  syncSleepSheet();
+}
+sleepStartPicker.onChange = via => sleepPicked('start', via);
+sleepEndPicker.onChange = via => sleepPicked('end', via);
+
+$('#sleep-form').addEventListener('submit', ev => {
+  if (ev.submitter?.value === 'save' && sleepSheetError()) { ev.preventDefault(); syncSleepSheet(); }
+});
+$('#sleep-dialog').addEventListener('close', async () => {
+  const action = $('#sleep-dialog').returnValue;
+  const e = sleepSheet?.original;
+  sleepSheet = null;
+  $('#sleep-dialog').returnValue = '';
+  if (!action || action === 'cancel') return;
+  try {
+    if (action === 'delete') { if (e) await removeEntry(e, 'Slaapje verwijderd'); return; }
+    const data = {
+      occurred_at: sleepStartPicker.read(e?.occurred_at),
+      ended_at: sleepEndPicker.read(e?.ended_at),
+      note: $('#sl-note').value.trim() || null,
+    };
+    if (e) {
+      await patchEntry(e.id, data);
+      toast('Opgeslagen');
+    } else {
+      const row = await addEntry({ type: 'sleep', kind: 'sleep', ...data });
+      loggedToast(row, row.ended_at ? `Slaapje van ${spanText(new Date(row.ended_at) - new Date(row.occurred_at))} opgeslagen` : 'Slaapje gestart', {
+        sub: row.ended_at ? `${fmtTime(row.occurred_at)}–${fmtTime(row.ended_at)}` : `Sinds ${fmtTime(row.occurred_at)}`,
+      });
+    }
+  } catch (err) { failSleep(err); }
+});
+
+$('#sleep-starts').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-ago]');
+  if (!btn) return;
+  flash(btn);
+  if (activeSleep()) stopSleep(Number(btn.dataset.ago)); else startSleep(Number(btn.dataset.ago));
+});
+$('#sleep-edit').addEventListener('click', () => { const e = activeSleep(); if (e) openSleep(e.id); });
+$('#sleep-past').addEventListener('click', () => openSleep(null));
+
+// Sleep that day in the day overview, only on days with sleep (a night counts for the part on each day).
+function sleepStat(list, from, to) {
+  const day = list.filter(isSleep);
+  if (!day.length) return '';
+  return `<div class="stat wide sleep-stat">${icon('moon')}<span><b>${hoursText(sleepIn(day, +from, +to))} geslapen</b> · ${day.length} keer</span></div>`;
+}
+
+// Extra line of a sleep in the logbook: which part fell on another day, and how long the baby was awake before it.
+function sleepSub(e, from) {
+  const awake = awakeBefore(e, sleeps());
+  return [
+    e.ended_at ? '' : 'bezig',
+    new Date(e.occurred_at) < from ? 'begon de dag ervoor' : '',
+    awake >= MIN && awake < AWAKE_MAX ? `daarvoor ${spanText(awake)} wakker` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 // ---------- diapers ----------
 // A diaper whose save is still on its way: extra taps on the same button don't log it twice.
 const diaperBusy = new Set();
@@ -1450,7 +1665,14 @@ function syncSessionSheet() {
     if (end < start) parts.push('Einde ligt voor het begin.');
     else parts.push(`Duur: ${duration(end - start).replace('zojuist', '0 min')}`);
   }
+  if (sheet?.pausedAt && !endPicker.touched) parts.push('· Einde staat op het moment dat je stopte.');
   $('#s-duration').textContent = parts.join(' ');
+}
+
+// Finishing: suggest the last pause for a breast-only feed, else now.
+function suggestEnd(ml) {
+  sheet.pausedAt = lastPause(sheet.original, ml);
+  endPicker.set(sheet.pausedAt ?? new Date().toISOString());
 }
 
 const FINE_POINTER = matchMedia('(pointer: fine)').matches;
@@ -1473,11 +1695,11 @@ function openSession(id, mode, focus) {
   $('#s-resume').hidden = !(mode === 'edit' && s && resumable()?.id === s.id);
 
   const startIso = s?.occurred_at ?? new Date(Date.now() - 20 * MIN).toISOString();
-  const endIso = mode === 'finish' ? now : mode === 'new' ? now : s?.ended_at;
   // Only a running session may be saved without an end time.
   endPicker.nullable = mode === 'edit' && !s?.ended_at;
   startPicker.set(startIso);
-  endPicker.set(endIso);
+  if (mode === 'finish') suggestEnd(s?.amount_ml);
+  else endPicker.set(mode === 'new' ? now : s?.ended_at);
   const l = s ? minutes(sideSeconds(s, 'left')) : '';
   const r = s ? minutes(sideSeconds(s, 'right')) : '';
   $('#s-left').value = $('#s-left').defaultValue = l || '';
@@ -1497,6 +1719,11 @@ function openSession(id, mode, focus) {
 
 $('#session-form').addEventListener('input', syncSessionSheet);
 endPicker.onChange = syncSessionSheet;
+// A bottle added (or removed) while finishing changes the suggested end, until you set the end yourself.
+sheetMl.onChange = ml => {
+  if (sheet?.mode === 'finish' && !endPicker.touched) suggestEnd(ml);
+  syncSessionSheet();
+};
 // Entering a feed afterwards: the end moves along with the start until you set the end yourself.
 startPicker.onChange = () => {
   if (sheet?.mode === 'new' && !endPicker.touched && startPicker.date) {
@@ -1615,6 +1842,7 @@ function openEntry(id) {
   const e = entries.find(x => x.id === id) || weights.find(x => x.id === id) || lengths.find(x => x.id === id) || cries.find(x => x.id === id);
   if (!e) return;
   if (isCry(e)) { openCry(id, 'edit'); return; }
+  if (isSleep(e)) { openSleep(id); return; }
   if (isSession(e)) { openSession(id, isRunning(e) ? 'edit' : 'edit'); return; }
   if (isWeight(e)) { openWeight(id); return; }
   if (isLength(e)) { openLength(id); return; }
@@ -1628,6 +1856,7 @@ function openEntry(id) {
   editPoo = pooOf(e);
   renderEditPoo();
   editPicker.set(e.occurred_at);
+  openEditTemp(e);
   $('#edit-amount-field').hidden = e.kind !== 'bottle';
   $('#edit-amount').value = e.amount_ml ? String(U.toVol(e.amount_ml)).replace('.', ',') : '';
   $('#edit-note').value = e.note ?? '';
@@ -1637,6 +1866,7 @@ function openEntry(id) {
 $('#edit-dialog').addEventListener('close', async () => {
   const action = $('#edit-dialog').returnValue;
   const entry = editing;
+  const reading = editTemp;
   editing = null;
   $('#edit-dialog').returnValue = '';
   if (!entry || action === 'cancel' || !action) return;
@@ -1659,6 +1889,7 @@ $('#edit-dialog').addEventListener('close', async () => {
       }
       if (entry.kind === 'bottle') patch.amount_ml = U.fromVol(U.parseNum($('#edit-amount').value)) || null;
       await patchEntry(entry.id, patch);
+      if (entry.type === 'diaper' && await saveEditTemp(reading, patch.occurred_at)) return;
       toast(patch.super_diaper ? 'Superluier gelogd'
         : patch.kind ? `Opgeslagen: ${describe({ ...entry, ...patch })}` : 'Opgeslagen');
     }
@@ -1889,6 +2120,7 @@ $('#weight-dialog').addEventListener('close', async () => {
 const TEMP_SHOW = DAY;          // Vandaag shows the latest reading this long
 const METHOD_KEY = 'babylog.tempMethod';
 let tempEditing = null;
+let tempAt = null;
 let tempMethodPick = null;
 const tempAdviceFor = e => tempAdvice(Number(e.temp_c), ageDays(e.occurred_at));
 const lastMethod = () => tempMethod(safeGet(METHOD_KEY))?.key || 'rectal';
@@ -1903,19 +2135,26 @@ function tempStat(list) {
 }
 
 // Vandaag: the latest reading for a day after measuring, with advice when it is not normal.
+// With the block switched on it stays, as a button to measure.
 function renderTemp() {
   const last = entries.find(isTemp);
-  const show = Boolean(last) && Date.now() - new Date(last.occurred_at) < TEMP_SHOW;
+  const recent = Boolean(last) && Date.now() - new Date(last.occurred_at) < TEMP_SHOW;
+  const show = recent || shown('temp');
   $('#temp-card').hidden = !show;
   if (!show) return;
-  const adv = tempAdviceFor(last);
-  const m = tempMethod(last.kind);
+  const adv = recent ? tempAdviceFor(last) : null; // no advice on an old reading
+  const m = tempMethod(last?.kind);
   // With fever the card goes to the top of Vandaag; otherwise it sits above the vitamins.
   const card = $('#temp-card');
   const fever = adv?.level === 'call' || adv?.level === 'urgent';
   if (fever) { if ($('#vit-banner').nextElementSibling !== card) $('#vit-banner').after(card); }
   else if ($('#panel-vandaag .widget-grid').previousElementSibling !== card) $('#panel-vandaag .widget-grid').before(card);
   $('#temp-card').className = `widget temp-widget lvl-${adv?.level}`;
+  $('#temp-again-text').textContent = recent ? 'Opnieuw meten' : 'Meten';
+  $('#temp-last').hidden = !last;
+  $('#temp-none').hidden = Boolean(last);
+  $('#temp-alert').hidden = true;
+  if (!last) return;
   $('#temp-now').textContent = tempText(last.temp_c);
   $('#temp-when').textContent = [`${ago(last.occurred_at)} om ${fmtTime(last.occurred_at)}`, m ? m.label.toLowerCase() : '', adv?.level === 'ok' ? adv.short : ''].filter(Boolean).join(' · ');
   $('#temp-last').dataset.id = last.id;
@@ -1924,24 +2163,17 @@ function renderTemp() {
   if (alert) $('#temp-alert').textContent = adv.text;
 }
 
-function renderTempMethods() {
-  $('#temp-method').innerHTML = TEMP_METHODS.map(m =>
-    `<button type="button" data-method="${m.key}" aria-pressed="${m.key === tempMethodPick}">${m.label}</button>`).join('');
-  const note = tempMethod(tempMethodPick)?.note;
-  $('#temp-method-note').hidden = !note;
-  $('#temp-method-note').textContent = note || '';
+// id: 'temp' (temperature sheet) or 'edit-temp' (inside the diaper sheet).
+function renderTempMethods(id = 'temp', pick = tempMethodPick) {
+  $(`#${id}-method`).innerHTML = TEMP_METHODS.map(m =>
+    `<button type="button" data-method="${m.key}" aria-pressed="${m.key === pick}">${m.label}</button>`).join('');
+  const note = tempMethod(pick)?.note;
+  $(`#${id}-method-note`).hidden = !note;
+  $(`#${id}-method-note`).textContent = note || '';
 }
-
-function previewTemp(showError = false) {
-  const raw = $('#temp-input').value;
-  const c = parseTemp(raw);
-  const el = $('#temp-preview');
-  el.classList.toggle('error', c == null && (showError === true || raw.trim().length > 0));
-  el.textContent = c != null ? `= ${tempText(c)}`
-    : raw.trim() ? 'Dat lijkt geen lichaamstemperatuur. Typ bijvoorbeeld 37,2.'
-    : showError === true ? 'Vul de temperatuur in.' : 'Zoals op de thermometer, bijvoorbeeld 37,2.';
-  const adv = c != null ? tempAdvice(c, ageDays(tempPicker.date?.toISOString() || new Date().toISOString())) : null;
-  const box = $('#temp-advice');
+function renderTempAdvice(id, c, date) {
+  const adv = c != null ? tempAdvice(c, ageDays((date || new Date()).toISOString())) : null;
+  const box = $(`#${id}-advice`);
   box.hidden = !adv;
   if (adv) {
     box.className = `poo-advice ${adv.level}`;
@@ -1949,16 +2181,30 @@ function previewTemp(showError = false) {
       `<a href="${x.url}" target="_blank" rel="noopener">${escapeHtml(x.label)}</a>`).join(' en ')}. Twijfel je, bel dan altijd de huisarts.</small>`;
   }
 }
+const TEMP_TYPO = 'Dat lijkt geen lichaamstemperatuur. Typ bijvoorbeeld 37,2.';
 
-function openTemp(id) {
+function previewTemp(showError = false) {
+  const raw = $('#temp-input').value;
+  const c = parseTemp(raw);
+  const el = $('#temp-preview');
+  el.classList.toggle('error', c == null && (showError === true || raw.trim().length > 0));
+  el.textContent = c != null ? `= ${tempText(c)}`
+    : raw.trim() ? TEMP_TYPO
+    : showError === true ? 'Vul de temperatuur in.' : 'Zoals op de thermometer, bijvoorbeeld 37,2.';
+  renderTempAdvice('temp', c, tempPicker.date);
+}
+
+// at: suggested time for a new reading (the diaper it goes with).
+function openTemp(id, at = null) {
   const e = id ? entries.find(x => x.id === id) : null;
   if (id && !e) return;
   tempEditing = e;
+  tempAt = at;
   tempMethodPick = e ? e.kind : lastMethod();
   $('#temp-title').textContent = e ? 'Temperatuur aanpassen' : 'Temperatuur';
   $('#temp-input').value = e ? String(e.temp_c).replace('.', ',') : '';
   tempPicker.max = new Date(Date.now() + 5 * MIN);
-  tempPicker.set(e ? e.occurred_at : new Date().toISOString());
+  tempPicker.set(e?.occurred_at ?? at ?? new Date().toISOString());
   $('#temp-note').value = e?.note ?? '';
   $('#temp-delete').hidden = !e;
   renderTempMethods();
@@ -1999,7 +2245,7 @@ $('#temp-dialog').addEventListener('close', async () => {
     const fields = {
       kind,
       temp_c: c,
-      occurred_at: tempPicker.read(entry?.occurred_at),
+      occurred_at: tempPicker.read(entry?.occurred_at ?? tempAt),
       note: $('#temp-note').value.trim() || null,
     };
     if (entry) {
@@ -2009,15 +2255,89 @@ $('#temp-dialog').addEventListener('close', async () => {
       const row = await addEntry({ type: 'temp', ...fields });
       loggedToast(row, `Opgeslagen: ${tempText(c)}`);
     }
-  } catch (err) {
-    console.error(err);
-    toast(/temp_c|check constraint|violates|schema cache/i.test(err.message)
-      ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor temperatuur.'
-      : `Niet opgeslagen: ${err.message}`);
-  }
+  } catch (err) { failTemp(err); }
 });
+function failTemp(err) {
+  console.error(err);
+  toast(/temp_c|check constraint|violates|schema cache/i.test(err.message)
+    ? 'Temperatuur niet opgeslagen: de database moet nog bijgewerkt worden voor temperatuur.'
+    : `Temperatuur niet opgeslagen: ${err.message}`);
+}
 $('#temp-again').addEventListener('click', () => openTemp(null));
 $('#temp-last').addEventListener('click', ev => openTemp(ev.currentTarget.dataset.id));
+
+// Temperature taken while changing a diaper. It is stored as an ordinary reading with exactly the
+// diaper's time; that shared time is what ties the two together.
+const DIAPER_TEMP_ASK = 30 * MIN;   // offer it below the diaper buttons this long after a diaper
+const DIAPER_TEMP_RECENT = 7 * DAY;  // ...and only while temperatures are being taken these days
+const tempOf = d => entries.find(e => isTemp(e) && +new Date(e.occurred_at) === +new Date(d.occurred_at)) || null;
+
+function renderDiaperTemp(diaper) {
+  const at = diaper ? +new Date(diaper.occurred_at) : 0;
+  // Not when something was measured around or after this diaper already.
+  const measured = entries.some(e => isTemp(e) && +new Date(e.occurred_at) >= at - 15 * MIN);
+  const last = entries.find(isTemp);
+  const recent = Boolean(last) && Date.now() - new Date(last.occurred_at) < DIAPER_TEMP_RECENT;
+  $('#diaper-temp').hidden = !diaper || !recent || measured || Date.now() - at >= DIAPER_TEMP_ASK;
+  $('#diaper-temp').dataset.at = diaper?.occurred_at || '';
+}
+$('#diaper-temp').addEventListener('click', ev => openTemp(null, ev.currentTarget.dataset.at));
+
+// Optional temperature field in the diaper sheet. entry: the reading that belongs to this diaper, if any.
+let editTemp = null;
+function openEditTemp(diaper) {
+  const is = diaper.type === 'diaper';
+  $('#edit-temp').hidden = !is;
+  const entry = is ? tempOf(diaper) : null;
+  editTemp = { entry, method: entry?.kind || lastMethod() };
+  $('#edit-temp-input').value = entry ? String(entry.temp_c).replace('.', ',') : '';
+  renderEditTemp();
+}
+// How and advice only appear once a temperature is filled in, so a plain diaper stays short.
+function renderEditTemp() {
+  const raw = $('#edit-temp-input').value.trim();
+  const c = parseTemp(raw);
+  $('#edit-temp-preview').hidden = !raw || c != null;
+  $('#edit-temp-preview').textContent = raw && c == null ? TEMP_TYPO : '';
+  $('#edit-temp-how').hidden = c == null;
+  renderTempMethods('edit-temp', editTemp?.method);
+  renderTempAdvice('edit-temp', c, editPicker.date);
+}
+$('#edit-temp-input').addEventListener('input', renderEditTemp);
+$('#edit-temp-method').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-method]');
+  if (!btn || !editTemp) return;
+  editTemp.method = btn.dataset.method;
+  renderEditTemp();
+});
+$('#edit-form').addEventListener('submit', ev => {
+  const raw = $('#edit-temp-input').value.trim();
+  if (ev.submitter?.value === 'save' && !$('#edit-temp').hidden && raw && parseTemp(raw) == null) {
+    ev.preventDefault();
+    $('#edit-temp-input').focus();
+  }
+});
+// Add, change, move along or remove the reading that belongs to the diaper.
+// Returns true when it showed its own message.
+async function saveEditTemp({ entry, method }, occurred_at) {
+  const c = parseTemp($('#edit-temp-input').value);
+  try {
+    if (c == null) {
+      if (!entry) return false;
+      await removeEntry(entry, 'Opgeslagen, temperatuur verwijderd');
+      return true;
+    }
+    const fields = { kind: method, temp_c: c, occurred_at };
+    if (!entry) {
+      safeSet(METHOD_KEY, method);
+      await addEntry({ type: 'temp', ...fields });
+    } else if (Number(entry.temp_c) !== c || entry.kind !== method || entry.occurred_at !== occurred_at) {
+      await patchEntry(entry.id, fields);
+    } else return false;
+    toast(`Opgeslagen: luier en ${tempText(c)}`);
+  } catch (err) { failTemp(err); }
+  return true;
+}
 
 // ---------- length ----------
 // Length measurements are entries of type 'length' with the length in whole millimetres (length_mm).
@@ -2631,12 +2951,12 @@ async function saveSex() {
   }
 }
 
-// Pick up changes another caregiver made to the log itself (like the birth date).
+// Pick up changes another caregiver made to the log itself (like the birth date or the home screen).
 async function refreshSpace() {
   if (!isShared || !me) return;
   try {
     const fresh = (await cloud.mySpaces(me.user.id)).find(s => s.id === me.space.id);
-    if (fresh) { Object.assign(me.space, fresh); renderAge(); renderGrowth(); }
+    if (fresh) { Object.assign(me.space, fresh); render(); }
   } catch (err) { console.warn(err); }
 }
 
@@ -2658,6 +2978,57 @@ $('#settings-dialog').addEventListener('close', async () => {
   } catch (err) {
     console.error(err);
     toast(`Naam niet opgeslagen: ${err.message}`);
+  }
+});
+
+// ---------- home screen: which blocks are on Vandaag ----------
+function homeChoices() {
+  if (isShared) return me?.space.home || {};
+  try { return JSON.parse(safeGet(HOME_KEY)) || {}; } catch { return {}; }
+}
+function shown(key) { return blockShown(homeChoices(), key); }
+
+// The blocks without a state of their own. Feed, crying and temperature decide for themselves,
+// because something running (or just measured) shows either way.
+function renderHome() {
+  for (const el of document.querySelectorAll('#panel-vandaag [data-block]')) el.hidden = !shown(el.dataset.block);
+  const grid = $('#panel-vandaag .widget-grid');
+  grid.hidden = [...grid.children].every(el => el.hidden);
+  const on = HOME_BLOCKS.filter(b => shown(b.key)).length;
+  $('#home-empty').hidden = on > 0;
+  $('#home-edit').hidden = on === 0; // the empty state has its own button
+  $('#samen-home').textContent = `${on} van ${HOME_BLOCKS.length} blokken`;
+}
+
+function openHome() {
+  $('#home-who').textContent = isShared
+    ? `Dit geldt voor iedereen die meelogt voor ${me.space.name || 'deze baby'}.`
+    : '';
+  $('#home-list').innerHTML = HOME_BLOCKS.map(b => `<label class="home-row">
+      <span class="chip-ic ${b.tone}">${icon(b.icon)}</span>
+      <span class="t"><b>${b.label}</b>${b.hint ? `<small>${b.hint}</small>` : ''}</span>
+      <input type="checkbox" role="switch" data-home="${b.key}"${shown(b.key) ? ' checked' : ''}><span class="sw" aria-hidden="true"></span>
+    </label>`).join('');
+  showSheet($('#home-dialog'));
+}
+$('#home-edit').addEventListener('click', openHome);
+$('#home-empty-btn').addEventListener('click', openHome);
+$('#home-setting').addEventListener('click', openHome);
+
+$('#home-dialog').addEventListener('close', async () => {
+  const changed = {};
+  for (const box of $('#home-list').querySelectorAll('[data-home]')) {
+    if (box.checked !== shown(box.dataset.home)) changed[box.dataset.home] = box.checked;
+  }
+  if (!Object.keys(changed).length) return;
+  try {
+    if (isShared) me.space.home = await saving(cloud.setHome(me.space.id, changed));
+    else safeSet(HOME_KEY, JSON.stringify({ ...homeChoices(), ...changed }));
+    render();
+    toast('Homescherm aangepast');
+  } catch (err) {
+    console.error(err);
+    toast(`Homescherm niet opgeslagen: ${err.message}`);
   }
 });
 
@@ -2966,24 +3337,34 @@ $('#alc-how').addEventListener('click', ev => {
   ev.currentTarget.setAttribute('aria-expanded', String(open));
 });
 
-// Plus button: one sheet to log anything.
+// Plus button: one sheet to log anything. Some tiles open a row of choices below the grid.
+const QUICK_MORE = ['diaper', 'alc', 'vit', 'wash'];
+function quickMore(name) {
+  if (name === 'vit') $('#quick-vit').innerHTML = vitaminButtons(0);
+  if (name === 'wash') $('#quick-wash').innerHTML = washButtons(0);
+  for (const n of QUICK_MORE) $(`#quick-${n}`).hidden = n !== name;
+  if (name) $(`#quick-${name}`).scrollIntoView({ block: 'nearest' });
+}
 $('#quick-btn').addEventListener('click', () => {
   const s = activeSession();
   $('#quick-feed-title').textContent = s ? 'Voeding afronden' : 'Voeding starten';
   $('#quick-feed-sub').textContent = s ? `Bezig sinds ${fmtTime(s.occurred_at)}` : 'Timer per borst, fles erbij';
-  $('#quick-diaper').hidden = true;
-  $('#quick-alc').hidden = true;
+  quickMore(null);
   const c = activeCry();
   $('#quick-cry-title').textContent = c ? 'Huilbui afgelopen' : 'Huilbui';
   $('#quick-cry-sub').textContent = c ? `Bezig sinds ${fmtTime(c.occurred_at)}` : 'Hevig huilen: start de timer';
+  const sl = activeSleep();
+  $('#quick-sleep-title').textContent = sl ? 'Is wakker' : 'Slaapje';
+  $('#quick-sleep-sub').textContent = sl ? `Slaapt sinds ${fmtTime(sl.occurred_at)}` : 'Van wanneer tot wanneer';
   showSheet($('#quick-dialog'));
 });
 $('#quick-dialog').addEventListener('click', ev => {
-  const btn = ev.target.closest('[data-quick], [data-qdiaper], [data-qalc]');
+  const btn = ev.target.closest('[data-quick], [data-qdiaper], [data-qalc], .vit-btn');
   if (!btn) return;
   const close = () => $('#quick-dialog').close();
   if (btn.dataset.qdiaper) { close(); showTab('vandaag'); logDiaper(btn.dataset.qdiaper, null); return; }
   if (btn.dataset.qalc) { close(); showTab('vandaag'); logAlcohol(btn.dataset.qalc, null); return; }
+  if (btn.matches('.vit-btn')) { close(); toggleDaily(btn.dataset.type || 'vitamin', btn.dataset.kind, 0, btn); return; }
   switch (btn.dataset.quick) {
     case 'feed': {
       close(); showTab('vandaag');
@@ -2993,8 +3374,11 @@ $('#quick-dialog').addEventListener('click', ev => {
     }
     case 'past': close(); openSession(null, 'new'); break;
     case 'cry': close(); showTab('vandaag'); if (activeCry()) stopCry(); else startCry(0, null); break;
-    case 'diaper': $('#quick-alc').hidden = true; $('#quick-diaper').hidden = false; break;
-    case 'alcohol': $('#quick-diaper').hidden = true; $('#quick-alc').hidden = false; break;
+    case 'sleep': close(); if (activeSleep()) { showTab('vandaag'); stopSleep(); } else openSleep(null); break;
+    case 'diaper': quickMore('diaper'); break;
+    case 'vitamin': quickMore('vit'); break;
+    case 'wash': quickMore('wash'); break;
+    case 'alcohol': quickMore('alc'); break;
     case 'weight': close(); openWeight(null); break;
     case 'length': close(); openLength(null); break;
     case 'temp': close(); openTemp(null); break;

@@ -8,6 +8,7 @@ A small installable web app (PWA) for logging a baby's feeds and diapers togethe
 - One-tap diaper buttons: **Wet / Dirty / Both**
 - "Last feed … ago" and "Last diaper … ago" at the top, with the expected next feed and a warning once the
   feeding interval (default 3 hours, from the start of the last feed; change it in settings) has passed
+- Sleep: tap when the baby falls asleep and wakes up (or enter it afterwards), and see how long the baby has been awake
 - Day overview: totals, a 24-hour bar and the day's entries; browse back to earlier days
 - Shows who logged each entry
 - Works offline-first in "this device only" mode; connect Supabase to share between phones live
@@ -66,15 +67,22 @@ Without Supabase settings the app keeps working as before, on this device only, 
 - **iPhone (Safari):** Share → Add to Home Screen
 - **Android (Chrome):** menu → Install app
 
+The app explains this itself: first-time visitors on a phone get a card with the steps, or an install button
+where the browser supports it (Android). It stays available under Samen. An iPhone home-screen app has its own
+storage, so people sign in there once more; that's why the card comes before signing in, but after joining for
+people who opened an invite link.
+
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `index.html`, `styles.css` | UI (light and dark mode) |
 | `js/app.js` | Rendering, buttons, sheets |
+| `js/install.js` | Card and steps for putting the app on the home screen |
 | `js/store.js` | Data access: local and Supabase backends behind one interface |
 | `js/cloud.js` | Sign-in, spaces, caregivers and invite links (Supabase) |
 | `js/space.js` | Random codes, local space id, safe localStorage |
+| `js/home.js` | The blocks people can show or hide on Vandaag |
 | `js/config.js` | Supabase URL and anon key |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installable PWA + offline app shell |
 | `supabase/schema.sql` | Tables, invite functions and row-level security |
