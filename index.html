@@ -51,6 +51,7 @@
     <symbol id="i-trending-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
     <symbol id="i-cry" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
@@ -206,6 +207,26 @@
           <button class="big-btn diaper" data-type="diaper" data-kind="both"><span class="pair"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg><svg class="i" aria-hidden="true"><use href="#i-poop"/></svg></span><span>Beide</span></button>
         </div>
         <div class="poo-row" id="poo-row" hidden></div>
+      </article>
+
+      <article class="widget sleep-widget" id="sleep-card">
+        <div class="sleep-head">
+          <h2 class="w-label"><span class="chip-ic sleep"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></span>Slaap</h2>
+          <button type="button" class="pill-btn" id="sleep-edit" hidden>Aanpassen</button>
+        </div>
+        <div>
+          <p class="ago" id="sleep-now">–</p>
+          <p class="detail" id="sleep-detail">Nog geen slaapje gelogd</p>
+        </div>
+        <p class="cry-q" id="sleep-q">Slaapt nu. Sinds:</p>
+        <div class="cry-starts sleep-starts" id="sleep-starts" role="group" aria-labelledby="sleep-q">
+          <button type="button" data-ago="0">Nu</button>
+          <button type="button" data-ago="5">5 min<small>geleden</small></button>
+          <button type="button" data-ago="10">10 min<small>geleden</small></button>
+          <button type="button" data-ago="15">15 min<small>geleden</small></button>
+          <button type="button" data-ago="30">30 min<small>geleden</small></button>
+        </div>
+        <button type="button" class="link-btn subtle cry-past" id="sleep-past"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg>Al wakker? Achteraf invoeren</button>
       </article>
 
       <article class="widget cry-widget" id="cry-card">
@@ -433,6 +454,7 @@
         <button type="button" class="quick-tile" data-quick="diaper"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span><b>Luier</b></button>
         <button type="button" class="quick-tile" data-quick="weight"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span><b>Gewicht</b></button>
         <button type="button" class="quick-tile" data-quick="length"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg></span><b>Lengte</b></button>
+        <button type="button" class="quick-tile wide" data-quick="sleep"><span class="chip-ic sleep"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></span><span><b id="quick-sleep-title">Slaapje</b><small id="quick-sleep-sub">Van wanneer tot wanneer</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="temp"><span class="chip-ic temp"><svg class="i" aria-hidden="true"><use href="#i-thermometer"/></svg></span><span><b>Temperatuur</b><small>Met de thermometer gemeten</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="note"><span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-sticky-note"/></svg></span><span><b>Notitie</b><small>Hoe ging de dag?</small></span></button>
         <button type="button" class="quick-tile wide" data-quick="cry"><span class="chip-ic cry"><svg class="i" aria-hidden="true"><use href="#i-cry"/></svg></span><span><b id="quick-cry-title">Huilbui</b><small id="quick-cry-sub">Hevig huilen: start de timer</small></span></button>
@@ -587,6 +609,27 @@
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="secondary">Annuleren</button>
         <button value="save" class="primary" id="c-save">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Sleep: enter afterwards or edit -->
+  <dialog id="sleep-dialog" class="sheet">
+    <form method="dialog" id="sleep-form">
+      <h2 id="sleep-title" tabindex="-1" autofocus>Slaapje</h2>
+      <div class="tp-pair">
+        <div id="sl-start"></div>
+        <div id="sl-end"></div>
+      </div>
+      <p class="muted small" id="sl-duration" aria-live="polite"></p>
+      <label class="field">Notitie
+        <input type="text" id="sl-note" maxlength="500" placeholder="Optioneel, bijv. in de kinderwagen">
+      </label>
+      <div class="sheet-actions">
+        <button value="delete" formnovalidate class="danger" id="sl-delete">Verwijderen</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="secondary">Annuleren</button>
+        <button value="save" class="primary">Opslaan</button>
       </div>
     </form>
   </dialog>

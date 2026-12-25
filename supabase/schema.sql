@@ -48,7 +48,7 @@ create index if not exists invites_space_idx on public.invites (space_id);
 create table if not exists public.entries (
   id              uuid primary key default gen_random_uuid(),
   space_id        uuid not null references public.spaces (id) on delete cascade,
-  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'length', 'temp', 'note', 'alcohol', 'cry')),
+  type            text not null check (type in ('feed', 'diaper', 'vitamin', 'bath', 'weight', 'length', 'temp', 'note', 'alcohol', 'cry', 'sleep')),
   kind            text not null check (
                     -- 'session' = a feeding session (left/right/bottle are older single entries)
                     (type = 'feed'   and kind in ('session', 'left', 'right', 'bottle')) or
@@ -68,11 +68,13 @@ create table if not exists public.entries (
                     -- one standard glass of alcohol drunk by the breastfeeding mother
                     (type = 'alcohol' and kind in ('beer', 'wine', 'spirits')) or
                     -- a crying spell, occurred_at to ended_at; signs and what helped in tags
-                    (type = 'cry'     and kind = 'cry')
+                    (type = 'cry'     and kind = 'cry') or
+                    -- a nap or night, occurred_at to ended_at
+                    (type = 'sleep'   and kind = 'sleep')
                   ),
   amount_ml       integer check (amount_ml is null or (amount_ml > 0 and amount_ml < 1000)),
   note            text check (note is null or char_length(note) <= 1000),
-  -- Feeding sessions and crying spells: run from occurred_at to ended_at (null while still running).
+  -- Feeding sessions, crying spells and sleep: run from occurred_at to ended_at (null while still running).
   ended_at         timestamptz,
   left_sec         integer check (left_sec  is null or left_sec  between 0 and 36000),
   right_sec        integer check (right_sec is null or right_sec between 0 and 36000),

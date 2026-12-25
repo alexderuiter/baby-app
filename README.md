@@ -8,6 +8,7 @@ A small installable web app (PWA) for logging a baby's feeds and diapers togethe
 - One-tap diaper buttons: **Wet / Dirty / Both**
 - "Last feed … ago" and "Last diaper … ago" at the top, with the expected next feed and a warning once the
   feeding interval (default 3 hours, from the start of the last feed; change it in settings) has passed
+- Sleep: tap when the baby falls asleep and wakes up (or enter it afterwards), and see how long the baby has been awake
 - Day overview: totals, a 24-hour bar and the day's entries; browse back to earlier days
 - Shows who logged each entry
 - Works offline-first in "this device only" mode; connect Supabase to share between phones live

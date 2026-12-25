@@ -5,6 +5,7 @@ import * as growth from './growth.js';
 import * as U from './units.js';
 import { POO_COLORS, POO_SOURCES, pooOf, pooColor, withPoo, pooAdvice } from './poop.js';
 import { TEMP_METHODS, TEMP_SOURCES, tempMethod, tempText, parseTemp, tempAdvice } from './temp.js';
+import { sleepIn, lastSleep, awakeBefore, alignSleep } from './sleep.js';
 import { CRY_SIGNS, CRY_HELP, CRY_SOURCES, signsOf, helpOf, cryTags, cryDays, topKeys } from './cry.js';
 
 const $ = sel => document.querySelector(sel);
@@ -22,6 +23,7 @@ const LABELS = {
   diaper: { wet: 'Natte luier', dirty: 'Poepluier', both: 'Natte luier + poep' },
   alcohol: { beer: 'Glas bier', wine: 'Glas wijn', spirits: 'Glas sterke drank' },
   cry: { cry: 'Huilbui' },
+  sleep: { sleep: 'Slaap' },
 };
 // Standard end-of-feed options. Stored as these keys in entries.tags.
 const TAGS_HOW = {
@@ -94,6 +96,7 @@ function duration(ms) {
   const d = Math.floor(h / 24);
   return `${d}d ${h % 24}u`;
 }
+const spanText = ms => duration(ms).replace('zojuist', '<1 min'); // how long something took
 const ago = iso => {
   const d = duration(Date.now() - new Date(iso));
   return d === 'zojuist' ? d : `${d} geleden`;
@@ -114,6 +117,7 @@ const isGrowth = e => isWeight(e) || isLength(e); // measurements: no part of th
 const isNote = e => e.type === 'note';
 const isAlcohol = e => e.type === 'alcohol';
 const isCry = e => e.type === 'cry';
+const isSleep = e => e.type === 'sleep';
 const isTemp = e => e.type === 'temp';
 const isSession = e => e.type === 'feed' && e.kind === 'session';
 const isRunning = e => isSession(e) && !e.ended_at;
@@ -138,6 +142,7 @@ function describe(e) {
   if (isLength(e)) return `Lengte · ${cm(e.length_mm)}`;
   if (isTemp(e)) return `Temperatuur · ${tempText(e.temp_c)}${tempMethod(e.kind) ? ` ${tempMethod(e.kind).label.toLowerCase()}` : ''}`;
   if (isCry(e)) return e.ended_at ? `Huilbui · ${cryDur(new Date(e.ended_at) - new Date(e.occurred_at))}` : 'Huilbui';
+  if (isSleep(e)) return e.ended_at ? `Slaap · ${spanText(new Date(e.ended_at) - new Date(e.occurred_at))}` : 'Slaap';
   if (isSession(e)) {
     const parts = [];
     // Breast minutes in the order they were given: the side the feed began with comes first.
@@ -309,6 +314,7 @@ function render() {
   renderSamen();
   renderAlcohol();
   renderActive();
+  renderSleep();
   renderCry();
   renderTemp();
   renderCryOverview();
@@ -457,7 +463,7 @@ function renderToday() {
 }
 
 const initial = name => escapeHtml((name || '?').trim().charAt(0).toUpperCase() || '?');
-const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', length: 'lengte', temp: 'temperatuur', note: 'notitie', alcohol: 'glas', cry: 'huilbui' };
+const LAST_WORD = { feed: 'voeding', diaper: 'luier', vitamin: 'vitamine', bath: 'wassen', weight: 'weging', length: 'lengte', temp: 'temperatuur', note: 'notitie', alcohol: 'glas', cry: 'huilbui', sleep: 'slaapje' };
 const AVATAR_TONES = ['ink', 'teal', 'coral', 'indigo', 'amber'];
 
 // Samen tab: the baby, the caregivers and a few settings at a glance.
@@ -642,7 +648,9 @@ function renderDay() {
   const from = startOfDay(dayOffset);
   const to = startOfDay(dayOffset + 1);
   const inDay = e => { const t = new Date(e.occurred_at); return t >= from && t < to; };
-  const list = entries.filter(e => inDay(e) && !isVitamin(e) && !isBath(e) && !isNote(e));
+  // A night belongs to both days: the one it began on and the one the baby woke up on.
+  const sleptInto = e => isSleep(e) && new Date(e.occurred_at) < from && (!e.ended_at || new Date(e.ended_at) > from) && from <= new Date();
+  const list = entries.filter(e => (inDay(e) || sleptInto(e)) && !isVitamin(e) && !isBath(e) && !isNote(e));
   renderNotes();
   $('#day-title').textContent = dayLabel(from);
   $('#day-next').disabled = dayOffset >= 0;
@@ -682,15 +690,20 @@ function renderDay() {
     stat(wet, 'nat'),
     stat(dirty, 'poep'),
     mlSplit,
+    sleepStat(list, from, to),
     cryStat(list, from, to),
     tempStat(list),
     superStat(list),
   ].join('') : '';
 
-  // 24-hour bar: blocks for feeds, ticks for diapers.
+  // 24-hour bar: blocks for feeds, ticks for diapers, a band behind them for sleep.
   const pct = t => Math.min(100, Math.max(0, ((new Date(t) - from) / (to - from)) * 100));
   const now = new Date();
   let bar = '';
+  for (const e of list.filter(isSleep)) {
+    const s = pct(e.occurred_at);
+    bar += `<span class="blk sleep" style="left:${s}%;width:${Math.max(0.8, pct(e.ended_at || now) - s)}%"></span>`;
+  }
   for (const e of list) {
     if (e.type === 'feed') {
       const end = e.ended_at || (isRunning(e) ? now.toISOString() : new Date(new Date(e.occurred_at).getTime() + 15 * MIN).toISOString());
@@ -716,10 +729,10 @@ function renderDay() {
     const same = isWeight(e) ? weights : isLength(e) ? lengths : entries.filter(x => x.type === e.type);
     const prev = same[same.findIndex(x => x.id === e.id) + 1];
     const gapMs = prev ? new Date(e.occurred_at) - new Date(prev.occurred_at) : 0;
-    const gap = isCry(e) || isTemp(e) ? '' : isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
+    const gap = isCry(e) || isTemp(e) || isSleep(e) ? '' : isWeight(e) ? (prev ? signedGrams(e.weight_g - prev.weight_g) : '')
       : isLength(e) ? (prev ? signedCm(e.length_mm - prev.length_mm) : '')
       : gapMs >= MIN ? `+${duration(gapMs)}` : '';
-    const time = (isSession(e) || isCry(e)) && e.ended_at
+    const time = (isSession(e) || isCry(e) || isSleep(e)) && e.ended_at
       ? `${fmtTime(e.occurred_at)}<small>${fmtTime(e.ended_at)}</small>`
       : fmtTime(e.occurred_at);
     const tags = isCry(e)
@@ -730,6 +743,7 @@ function renderDay() {
       isRunning(e) || (isCry(e) && !e.ended_at) ? 'bezig' : '',
       isSession(e) && boutsOf(e).length > 1 ? `${boutsOf(e).length}× getimed` : '',
       isTemp(e) ? tempAdviceFor(e)?.short || '' : '',
+      isSleep(e) ? sleepSub(e, from) : '',
       tags.join(', '),
       e.note,
       nameFor(e) ? `door ${nameFor(e)}` : '',
@@ -737,7 +751,7 @@ function renderDay() {
     const pill = isSuper(e) ? `<span class="super-pill">${icon('zap')}Superluier</span> ` : '';
     return `<li><button class="entry ${e.type}${isSuper(e) ? ' super' : ''}${isTemp(e) ? ` lvl-${tempAdviceFor(e)?.level}` : ''}" data-id="${escapeHtml(e.id)}">
       <span class="time">${time}</span>
-      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isLength(e) ? 'ruler' : isTemp(e) ? 'thermometer' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : isCry(e) ? 'cry' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
+      <span class="dot">${icon(e.type === 'feed' ? 'bottle' : isWeight(e) ? 'weight' : isLength(e) ? 'ruler' : isTemp(e) ? 'thermometer' : isAlcohol(e) ? ALC_ICONS[e.kind] || 'wine' : isCry(e) ? 'cry' : isSleep(e) ? 'moon' : e.kind === 'wet' ? 'droplet' : 'poop')}</span>
       <span class="what">${escapeHtml(describe(e))}${sub || pill ? `<small>${pill}${escapeHtml(sub)}</small>` : ''}</span>
       <span class="gap" title="Sinds vorige ${e.type === 'feed' ? 'voeding' : isWeight(e) ? 'weging' : isLength(e) || isTemp(e) ? 'meting' : isAlcohol(e) ? 'glas' : isCry(e) ? 'huilbui' : 'luier'}">${gap}</span>
     </button></li>`;
@@ -994,7 +1008,7 @@ function allCries() {
 }
 const activeCry = () => allCries().find(e => !e.ended_at);
 const cryMs = e => (e.ended_at ? new Date(e.ended_at) : new Date()) - new Date(e.occurred_at);
-const cryDur = ms => duration(ms).replace('zojuist', '<1 min');
+const cryDur = spanText;
 const cryChips = (el, labels, selected) => {
   el.innerHTML = Object.entries(labels).map(([key, label]) =>
     `<button type="button" class="chip" data-key="${key}" aria-pressed="${selected.includes(key)}">${label}</button>`).join('');
@@ -1007,8 +1021,8 @@ function renderCry() {
   $('#cry-running').hidden = !running;
   const card = $('#cry-card');
   card.classList.toggle('running', Boolean(running));
-  // While crying, the card moves to the top of Vandaag; otherwise it sits below the diapers.
-  const anchor = running ? $('#vit-banner') : $('.diaper-widget');
+  // While crying, the card moves to the top of Vandaag; otherwise it sits below the sleep card.
+  const anchor = running ? $('#vit-banner') : $('#sleep-card');
   if (anchor.nextElementSibling !== card) anchor.after(card);
   if (running) {
     const sec = Math.max(0, (Date.now() - new Date(running.occurred_at)) / 1000);
@@ -1301,6 +1315,186 @@ $('#cry-when').addEventListener('click', ev => {
   $('#cry-advice').hidden = !open;
   ev.currentTarget.setAttribute('aria-expanded', String(open));
 });
+
+// ---------- sleep ----------
+// A nap or night: an entry of type 'sleep' from occurred_at to ended_at (null while still asleep). See js/sleep.js.
+const sleepStartPicker = new TimePicker($('#sl-start'), { label: 'In slaap' });
+const sleepEndPicker = new TimePicker($('#sl-end'), {
+  label: 'Wakker', nullable: true, nullText: 'Slaapt nog', emptyAction: 'Eindtijd invullen', clearText: 'Slaapt nog, geen eindtijd',
+});
+const AWAKE_MAX = 12 * HOUR;       // longer than this without a nap: probably not logged, so don't claim "awake"
+const SLEEP_FORGOTTEN = 14 * HOUR; // asleep longer than this: probably forgot to stop it
+let sleepSheet = null;
+let sleepBusy = false;
+
+const sleeps = () => entries.filter(isSleep);
+const activeSleep = () => entries.find(e => isSleep(e) && !e.ended_at);
+
+function renderSleep() {
+  const running = activeSleep();
+  const now = Date.now();
+  $('#sleep-card').classList.toggle('running', Boolean(running));
+  $('#sleep-edit').hidden = !running;
+  $('#sleep-past').hidden = Boolean(running);
+  $('#sleep-q').textContent = running ? 'Is wakker. Sinds:' : 'Slaapt nu. Sinds:';
+  const elapsed = running ? now - new Date(running.occurred_at) : Infinity;
+  for (const b of $('#sleep-starts').children) b.disabled = Number(b.dataset.ago) * MIN > elapsed && b.dataset.ago !== '0';
+  const todayMs = sleepIn(sleeps(), +startOfDay(), now, now);
+  const today = todayMs >= MIN ? `vandaag ${hoursText(todayMs)} geslapen` : '';
+  if (running) {
+    $('#sleep-now').textContent = `Slaapt ${spanText(elapsed)}`;
+    $('#sleep-detail').textContent = elapsed > SLEEP_FORGOTTEN
+      ? `${whenText(running.occurred_at)} in slaap gevallen. Vergeten te stoppen? Tik op Aanpassen.`
+      : [`Sinds ${fmtTime(running.occurred_at)}`, today].filter(Boolean).join(' · ');
+    return;
+  }
+  const last = lastSleep(sleeps());
+  const awake = last ? now - new Date(last.ended_at) : Infinity;
+  $('#sleep-now').textContent = awake < AWAKE_MAX ? `${spanText(awake)} wakker` : '–';
+  $('#sleep-detail').textContent = awake < AWAKE_MAX
+    ? [`Sliep ${fmtTime(last.occurred_at)}–${fmtTime(last.ended_at)}`, today].filter(Boolean).join(' · ')
+    : last ? `Laatste slaapje: ${dayLabel(new Date(last.ended_at)).toLowerCase()} tot ${fmtTime(last.ended_at)}` : 'Nog geen slaapje gelogd';
+}
+
+function failSleep(err) {
+  console.error(err);
+  toast(/check constraint|violates/i.test(err.message)
+    ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor slaapjes.'
+    : `Niet opgeslagen: ${err.message}`);
+}
+
+// agoMin: it already happened this many minutes ago (you often only get to the phone later).
+const minutesAgo = agoMin => new Date(agoMin ? Math.round(Date.now() / MIN) * MIN - agoMin * MIN : Date.now()).toISOString();
+
+async function startSleep(agoMin = 0) {
+  if (sleepBusy || activeSleep()) return;
+  sleepBusy = true;
+  try {
+    const row = await addEntry({ type: 'sleep', kind: 'sleep', occurred_at: minutesAgo(agoMin), ended_at: null });
+    loggedToast(row, 'Slaapje gestart', { sub: `Sinds ${fmtTime(row.occurred_at)}` });
+  } catch (err) { failSleep(err); } finally { sleepBusy = false; }
+}
+
+async function stopSleep(agoMin = 0) {
+  // Usually one; two when both caregivers started it at the same moment. Awake ends them all.
+  const running = sleeps().filter(e => !e.ended_at);
+  if (sleepBusy || !running.length) return;
+  sleepBusy = true;
+  const at = minutesAgo(agoMin);
+  try {
+    for (const e of running) await patchEntry(e.id, { ended_at: at < e.occurred_at ? e.occurred_at : at });
+    const e = entries.find(x => x.id === running[0].id);
+    loggedToast(e, `Wakker na ${spanText(new Date(e.ended_at) - new Date(e.occurred_at))}`, {
+      sub: `${fmtTime(e.occurred_at)}–${fmtTime(e.ended_at)}`,
+      onUndo: async () => {
+        try { for (const r of running) await patchEntry(r.id, { ended_at: null }); } catch (err) { failSleep(err); }
+      },
+    });
+  } catch (err) { failSleep(err); } finally { sleepBusy = false; }
+}
+
+function openSleep(id) {
+  const e = id ? entries.find(x => x.id === id) : null;
+  sleepSheet = { original: e, start: null, end: null };
+  $('#sleep-title').textContent = e ? 'Slaapje aanpassen' : 'Eerder slaapje';
+  $('#sl-delete').hidden = !e;
+  // "Slaapt nog" only makes sense for the latest sleep, and only one can be running.
+  const running = activeSleep();
+  sleepEndPicker.nullable = e ? running === e || (!running && sleeps()[0] === e) : !running;
+  sleepStartPicker.set(e?.occurred_at ?? new Date(Date.now() - HOUR).toISOString());
+  sleepEndPicker.set(e ? e.ended_at : new Date().toISOString());
+  $('#sl-note').value = e?.note || '';
+  syncSleepSheet();
+  showSheet($('#sleep-dialog'));
+}
+
+function sleepSheetError() {
+  const s = sleepStartPicker.date, e = sleepEndPicker.date;
+  if ((e || s) > Date.now() + MIN) return 'Dat is in de toekomst. Pas de tijd of de dag aan.';
+  if (e && e < s) return 'Wakker worden kan niet voor het in slaap vallen.';
+  return '';
+}
+
+function syncSleepSheet() {
+  const s = sleepStartPicker.date, e = sleepEndPicker.date;
+  sleepSheet.start = s && +s;
+  sleepSheet.end = e && +e;
+  const error = sleepSheetError();
+  $('#sl-duration').textContent = error || (e ? `Geslapen: ${spanText(e - s)}` : `Slaapt nu ${spanText(Date.now() - s)}`);
+  $('#sl-duration').classList.toggle('error', Boolean(error));
+}
+
+// The two times move together, so a night (23:30 to 06:45) needs no day to be picked: see alignSleep().
+function sleepPicked(which, via) {
+  if (!sleepSheet) return;
+  const next = alignSleep({
+    which, via, start: +sleepStartPicker.date, end: sleepEndPicker.date && +sleepEndPicker.date,
+    before: sleepSheet[which], now: Date.now(),
+  });
+  for (const [picker, t] of [[sleepStartPicker, next.start], [sleepEndPicker, next.end]]) {
+    if (t == null || +picker.date === t) continue;
+    picker.date = new Date(t);
+    picker.touched = true;
+    picker.render();
+  }
+  syncSleepSheet();
+}
+sleepStartPicker.onChange = via => sleepPicked('start', via);
+sleepEndPicker.onChange = via => sleepPicked('end', via);
+
+$('#sleep-form').addEventListener('submit', ev => {
+  if (ev.submitter?.value === 'save' && sleepSheetError()) { ev.preventDefault(); syncSleepSheet(); }
+});
+$('#sleep-dialog').addEventListener('close', async () => {
+  const action = $('#sleep-dialog').returnValue;
+  const e = sleepSheet?.original;
+  sleepSheet = null;
+  $('#sleep-dialog').returnValue = '';
+  if (!action || action === 'cancel') return;
+  try {
+    if (action === 'delete') { if (e) await removeEntry(e, 'Slaapje verwijderd'); return; }
+    const data = {
+      occurred_at: sleepStartPicker.read(e?.occurred_at),
+      ended_at: sleepEndPicker.read(e?.ended_at),
+      note: $('#sl-note').value.trim() || null,
+    };
+    if (e) {
+      await patchEntry(e.id, data);
+      toast('Opgeslagen');
+    } else {
+      const row = await addEntry({ type: 'sleep', kind: 'sleep', ...data });
+      loggedToast(row, row.ended_at ? `Slaapje van ${spanText(new Date(row.ended_at) - new Date(row.occurred_at))} opgeslagen` : 'Slaapje gestart', {
+        sub: row.ended_at ? `${fmtTime(row.occurred_at)}–${fmtTime(row.ended_at)}` : `Sinds ${fmtTime(row.occurred_at)}`,
+      });
+    }
+  } catch (err) { failSleep(err); }
+});
+
+$('#sleep-starts').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-ago]');
+  if (!btn) return;
+  flash(btn);
+  if (activeSleep()) stopSleep(Number(btn.dataset.ago)); else startSleep(Number(btn.dataset.ago));
+});
+$('#sleep-edit').addEventListener('click', () => { const e = activeSleep(); if (e) openSleep(e.id); });
+$('#sleep-past').addEventListener('click', () => openSleep(null));
+
+// Sleep that day in the day overview, only on days with sleep (a night counts for the part on each day).
+function sleepStat(list, from, to) {
+  const day = list.filter(isSleep);
+  if (!day.length) return '';
+  return `<div class="stat wide sleep-stat">${icon('moon')}<span><b>${hoursText(sleepIn(day, +from, +to))} geslapen</b> · ${day.length} keer</span></div>`;
+}
+
+// Extra line of a sleep in the logbook: which part fell on another day, and how long the baby was awake before it.
+function sleepSub(e, from) {
+  const awake = awakeBefore(e, sleeps());
+  return [
+    e.ended_at ? '' : 'bezig',
+    new Date(e.occurred_at) < from ? 'begon de dag ervoor' : '',
+    awake >= MIN && awake < AWAKE_MAX ? `daarvoor ${spanText(awake)} wakker` : '',
+  ].filter(Boolean).join(' · ');
+}
 
 // ---------- diapers ----------
 // A diaper whose save is still on its way: extra taps on the same button don't log it twice.
@@ -1615,6 +1809,7 @@ function openEntry(id) {
   const e = entries.find(x => x.id === id) || weights.find(x => x.id === id) || lengths.find(x => x.id === id) || cries.find(x => x.id === id);
   if (!e) return;
   if (isCry(e)) { openCry(id, 'edit'); return; }
+  if (isSleep(e)) { openSleep(id); return; }
   if (isSession(e)) { openSession(id, isRunning(e) ? 'edit' : 'edit'); return; }
   if (isWeight(e)) { openWeight(id); return; }
   if (isLength(e)) { openLength(id); return; }
@@ -2976,6 +3171,9 @@ $('#quick-btn').addEventListener('click', () => {
   const c = activeCry();
   $('#quick-cry-title').textContent = c ? 'Huilbui afgelopen' : 'Huilbui';
   $('#quick-cry-sub').textContent = c ? `Bezig sinds ${fmtTime(c.occurred_at)}` : 'Hevig huilen: start de timer';
+  const sl = activeSleep();
+  $('#quick-sleep-title').textContent = sl ? 'Is wakker' : 'Slaapje';
+  $('#quick-sleep-sub').textContent = sl ? `Slaapt sinds ${fmtTime(sl.occurred_at)}` : 'Van wanneer tot wanneer';
   showSheet($('#quick-dialog'));
 });
 $('#quick-dialog').addEventListener('click', ev => {
@@ -2993,6 +3191,7 @@ $('#quick-dialog').addEventListener('click', ev => {
     }
     case 'past': close(); openSession(null, 'new'); break;
     case 'cry': close(); showTab('vandaag'); if (activeCry()) stopCry(); else startCry(0, null); break;
+    case 'sleep': close(); if (activeSleep()) { showTab('vandaag'); stopSleep(); } else openSleep(null); break;
     case 'diaper': $('#quick-alc').hidden = true; $('#quick-diaper').hidden = false; break;
     case 'alcohol': $('#quick-diaper').hidden = true; $('#quick-alc').hidden = false; break;
     case 'weight': close(); openWeight(null); break;
