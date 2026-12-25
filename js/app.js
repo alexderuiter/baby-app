@@ -378,6 +378,7 @@ function renderStatus() {
     ? `${describe(diaper)}${isSuper(diaper) ? ' · superluier' : ''} om ${fmtTime(diaper.occurred_at)}`
     : 'Nog niets gelogd';
   renderPooRow(diaper);
+  renderDiaperTemp(diaper);
 }
 
 // ---------- poop colour ----------
@@ -1846,6 +1847,7 @@ function openEntry(id) {
   editPoo = pooOf(e);
   renderEditPoo();
   editPicker.set(e.occurred_at);
+  openEditTemp(e);
   $('#edit-amount-field').hidden = e.kind !== 'bottle';
   $('#edit-amount').value = e.amount_ml ? String(U.toVol(e.amount_ml)).replace('.', ',') : '';
   $('#edit-note').value = e.note ?? '';
@@ -1855,6 +1857,7 @@ function openEntry(id) {
 $('#edit-dialog').addEventListener('close', async () => {
   const action = $('#edit-dialog').returnValue;
   const entry = editing;
+  const reading = editTemp;
   editing = null;
   $('#edit-dialog').returnValue = '';
   if (!entry || action === 'cancel' || !action) return;
@@ -1877,6 +1880,7 @@ $('#edit-dialog').addEventListener('close', async () => {
       }
       if (entry.kind === 'bottle') patch.amount_ml = U.fromVol(U.parseNum($('#edit-amount').value)) || null;
       await patchEntry(entry.id, patch);
+      if (entry.type === 'diaper' && await saveEditTemp(reading, patch.occurred_at)) return;
       toast(patch.super_diaper ? 'Superluier gelogd'
         : patch.kind ? `Opgeslagen: ${describe({ ...entry, ...patch })}` : 'Opgeslagen');
     }
@@ -2107,6 +2111,7 @@ $('#weight-dialog').addEventListener('close', async () => {
 const TEMP_SHOW = DAY;          // Vandaag shows the latest reading this long
 const METHOD_KEY = 'babylog.tempMethod';
 let tempEditing = null;
+let tempAt = null;
 let tempMethodPick = null;
 const tempAdviceFor = e => tempAdvice(Number(e.temp_c), ageDays(e.occurred_at));
 const lastMethod = () => tempMethod(safeGet(METHOD_KEY))?.key || 'rectal';
@@ -2142,24 +2147,17 @@ function renderTemp() {
   if (alert) $('#temp-alert').textContent = adv.text;
 }
 
-function renderTempMethods() {
-  $('#temp-method').innerHTML = TEMP_METHODS.map(m =>
-    `<button type="button" data-method="${m.key}" aria-pressed="${m.key === tempMethodPick}">${m.label}</button>`).join('');
-  const note = tempMethod(tempMethodPick)?.note;
-  $('#temp-method-note').hidden = !note;
-  $('#temp-method-note').textContent = note || '';
+// id: 'temp' (temperature sheet) or 'edit-temp' (inside the diaper sheet).
+function renderTempMethods(id = 'temp', pick = tempMethodPick) {
+  $(`#${id}-method`).innerHTML = TEMP_METHODS.map(m =>
+    `<button type="button" data-method="${m.key}" aria-pressed="${m.key === pick}">${m.label}</button>`).join('');
+  const note = tempMethod(pick)?.note;
+  $(`#${id}-method-note`).hidden = !note;
+  $(`#${id}-method-note`).textContent = note || '';
 }
-
-function previewTemp(showError = false) {
-  const raw = $('#temp-input').value;
-  const c = parseTemp(raw);
-  const el = $('#temp-preview');
-  el.classList.toggle('error', c == null && (showError === true || raw.trim().length > 0));
-  el.textContent = c != null ? `= ${tempText(c)}`
-    : raw.trim() ? 'Dat lijkt geen lichaamstemperatuur. Typ bijvoorbeeld 37,2.'
-    : showError === true ? 'Vul de temperatuur in.' : 'Zoals op de thermometer, bijvoorbeeld 37,2.';
-  const adv = c != null ? tempAdvice(c, ageDays(tempPicker.date?.toISOString() || new Date().toISOString())) : null;
-  const box = $('#temp-advice');
+function renderTempAdvice(id, c, date) {
+  const adv = c != null ? tempAdvice(c, ageDays((date || new Date()).toISOString())) : null;
+  const box = $(`#${id}-advice`);
   box.hidden = !adv;
   if (adv) {
     box.className = `poo-advice ${adv.level}`;
@@ -2167,16 +2165,30 @@ function previewTemp(showError = false) {
       `<a href="${x.url}" target="_blank" rel="noopener">${escapeHtml(x.label)}</a>`).join(' en ')}. Twijfel je, bel dan altijd de huisarts.</small>`;
   }
 }
+const TEMP_TYPO = 'Dat lijkt geen lichaamstemperatuur. Typ bijvoorbeeld 37,2.';
 
-function openTemp(id) {
+function previewTemp(showError = false) {
+  const raw = $('#temp-input').value;
+  const c = parseTemp(raw);
+  const el = $('#temp-preview');
+  el.classList.toggle('error', c == null && (showError === true || raw.trim().length > 0));
+  el.textContent = c != null ? `= ${tempText(c)}`
+    : raw.trim() ? TEMP_TYPO
+    : showError === true ? 'Vul de temperatuur in.' : 'Zoals op de thermometer, bijvoorbeeld 37,2.';
+  renderTempAdvice('temp', c, tempPicker.date);
+}
+
+// at: suggested time for a new reading (the diaper it goes with).
+function openTemp(id, at = null) {
   const e = id ? entries.find(x => x.id === id) : null;
   if (id && !e) return;
   tempEditing = e;
+  tempAt = at;
   tempMethodPick = e ? e.kind : lastMethod();
   $('#temp-title').textContent = e ? 'Temperatuur aanpassen' : 'Temperatuur';
   $('#temp-input').value = e ? String(e.temp_c).replace('.', ',') : '';
   tempPicker.max = new Date(Date.now() + 5 * MIN);
-  tempPicker.set(e ? e.occurred_at : new Date().toISOString());
+  tempPicker.set(e?.occurred_at ?? at ?? new Date().toISOString());
   $('#temp-note').value = e?.note ?? '';
   $('#temp-delete').hidden = !e;
   renderTempMethods();
@@ -2217,7 +2229,7 @@ $('#temp-dialog').addEventListener('close', async () => {
     const fields = {
       kind,
       temp_c: c,
-      occurred_at: tempPicker.read(entry?.occurred_at),
+      occurred_at: tempPicker.read(entry?.occurred_at ?? tempAt),
       note: $('#temp-note').value.trim() || null,
     };
     if (entry) {
@@ -2227,15 +2239,89 @@ $('#temp-dialog').addEventListener('close', async () => {
       const row = await addEntry({ type: 'temp', ...fields });
       loggedToast(row, `Opgeslagen: ${tempText(c)}`);
     }
-  } catch (err) {
-    console.error(err);
-    toast(/temp_c|check constraint|violates|schema cache/i.test(err.message)
-      ? 'Niet opgeslagen: de database moet nog bijgewerkt worden voor temperatuur.'
-      : `Niet opgeslagen: ${err.message}`);
-  }
+  } catch (err) { failTemp(err); }
 });
+function failTemp(err) {
+  console.error(err);
+  toast(/temp_c|check constraint|violates|schema cache/i.test(err.message)
+    ? 'Temperatuur niet opgeslagen: de database moet nog bijgewerkt worden voor temperatuur.'
+    : `Temperatuur niet opgeslagen: ${err.message}`);
+}
 $('#temp-again').addEventListener('click', () => openTemp(null));
 $('#temp-last').addEventListener('click', ev => openTemp(ev.currentTarget.dataset.id));
+
+// Temperature taken while changing a diaper. It is stored as an ordinary reading with exactly the
+// diaper's time; that shared time is what ties the two together.
+const DIAPER_TEMP_ASK = 30 * MIN;   // offer it below the diaper buttons this long after a diaper
+const DIAPER_TEMP_RECENT = 7 * DAY;  // ...and only while temperatures are being taken these days
+const tempOf = d => entries.find(e => isTemp(e) && +new Date(e.occurred_at) === +new Date(d.occurred_at)) || null;
+
+function renderDiaperTemp(diaper) {
+  const at = diaper ? +new Date(diaper.occurred_at) : 0;
+  // Not when something was measured around or after this diaper already.
+  const measured = entries.some(e => isTemp(e) && +new Date(e.occurred_at) >= at - 15 * MIN);
+  const last = entries.find(isTemp);
+  const recent = Boolean(last) && Date.now() - new Date(last.occurred_at) < DIAPER_TEMP_RECENT;
+  $('#diaper-temp').hidden = !diaper || !recent || measured || Date.now() - at >= DIAPER_TEMP_ASK;
+  $('#diaper-temp').dataset.at = diaper?.occurred_at || '';
+}
+$('#diaper-temp').addEventListener('click', ev => openTemp(null, ev.currentTarget.dataset.at));
+
+// Optional temperature field in the diaper sheet. entry: the reading that belongs to this diaper, if any.
+let editTemp = null;
+function openEditTemp(diaper) {
+  const is = diaper.type === 'diaper';
+  $('#edit-temp').hidden = !is;
+  const entry = is ? tempOf(diaper) : null;
+  editTemp = { entry, method: entry?.kind || lastMethod() };
+  $('#edit-temp-input').value = entry ? String(entry.temp_c).replace('.', ',') : '';
+  renderEditTemp();
+}
+// How and advice only appear once a temperature is filled in, so a plain diaper stays short.
+function renderEditTemp() {
+  const raw = $('#edit-temp-input').value.trim();
+  const c = parseTemp(raw);
+  $('#edit-temp-preview').hidden = !raw || c != null;
+  $('#edit-temp-preview').textContent = raw && c == null ? TEMP_TYPO : '';
+  $('#edit-temp-how').hidden = c == null;
+  renderTempMethods('edit-temp', editTemp?.method);
+  renderTempAdvice('edit-temp', c, editPicker.date);
+}
+$('#edit-temp-input').addEventListener('input', renderEditTemp);
+$('#edit-temp-method').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-method]');
+  if (!btn || !editTemp) return;
+  editTemp.method = btn.dataset.method;
+  renderEditTemp();
+});
+$('#edit-form').addEventListener('submit', ev => {
+  const raw = $('#edit-temp-input').value.trim();
+  if (ev.submitter?.value === 'save' && !$('#edit-temp').hidden && raw && parseTemp(raw) == null) {
+    ev.preventDefault();
+    $('#edit-temp-input').focus();
+  }
+});
+// Add, change, move along or remove the reading that belongs to the diaper.
+// Returns true when it showed its own message.
+async function saveEditTemp({ entry, method }, occurred_at) {
+  const c = parseTemp($('#edit-temp-input').value);
+  try {
+    if (c == null) {
+      if (!entry) return false;
+      await removeEntry(entry, 'Opgeslagen, temperatuur verwijderd');
+      return true;
+    }
+    const fields = { kind: method, temp_c: c, occurred_at };
+    if (!entry) {
+      safeSet(METHOD_KEY, method);
+      await addEntry({ type: 'temp', ...fields });
+    } else if (Number(entry.temp_c) !== c || entry.kind !== method || entry.occurred_at !== occurred_at) {
+      await patchEntry(entry.id, fields);
+    } else return false;
+    toast(`Opgeslagen: luier en ${tempText(c)}`);
+  } catch (err) { failTemp(err); }
+  return true;
+}
 
 // ---------- length ----------
 // Length measurements are entries of type 'length' with the length in whole millimetres (length_mm).
