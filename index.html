@@ -53,6 +53,8 @@
     <symbol id="i-cry" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+    <symbol id="i-phone-plus" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 12h6"/><path d="M12 9v6"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
     <!-- App logo: "h" with teat cutout -->
     <symbol id="logo" viewBox="0 0 120 120"><path fill="currentColor" fill-rule="evenodd" transform="translate(11.47 1.97) scale(0.3014)" d="M 21,71 A 51,51 0 0 1 72,20 H 77 A 51,51 0 0 1 128,71 V 120 C 146,109 164,102 191,102 C 252,102 301,145 301,209 V 320 A 45,45 0 0 1 256,365 H 255 A 45,45 0 0 1 210,320 V 283 A 33,33 0 0 0 177,250 H 141 A 33,33 0 0 0 108,283 V 321.5 A 43.5,43.5 0 0 1 64.5,365 A 43.5,43.5 0 0 1 21,321.5 Z M 159,166 C 170,166 178,175 178,186 V 192 C 178,200 182,203 190,207 C 199,211.5 203,218 203,226 C 203,234 198,238 190,238 H 128 C 120,238 115,234 115,226 C 115,218 119,211.5 128,207 C 136,203 140,200 140,192 V 186 C 140,175 148,166 159,166 Z"/></symbol>
@@ -76,6 +78,16 @@
     <div class="gate-about">
       <p><b>Hello You</b> is een persoonlijk logboek waarin ouders en verzorgers samen bijhouden wanneer de baby gevoed is en een schone luier kreeg.</p>
       <p class="muted">Je hebt alleen je e-mailadres nodig om in te loggen. We vragen nooit om een wachtwoord, betaalgegevens of andere persoonsgegevens. <a href="privacy.html">Privacy en uitleg</a> · <a href="https://github.com/alexderuiter/baby-app" rel="noopener">Broncode</a></p>
+    </div>
+
+    <div class="widget install-card" id="install-gate" hidden>
+      <span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-phone-plus"/></svg></span>
+      <div class="install-text">
+        <h2>Zet Hello You eerst op je <span data-install-place>beginscherm</span></h2>
+        <p class="muted">Dan opent het als een gewone app. Daarna log je daar in.</p>
+        <button type="button" class="pill-btn ink" data-install-open><span>Laat zien hoe</span></button>
+      </div>
+      <button type="button" class="icon-btn" data-install-dismiss aria-label="Niet meer tonen"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
 
     <form id="gate-signin" class="gate-card" hidden>
@@ -129,6 +141,16 @@
       <div id="mode-banner" class="banner" hidden></div>
       <div id="due-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="due-text"></span></div>
       <div id="vit-banner" class="due-banner" role="status" hidden><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><span id="vit-banner-text"></span></div>
+
+      <div class="widget install-card" id="install-card" hidden>
+        <span class="chip-ic note"><svg class="i" aria-hidden="true"><use href="#i-phone-plus"/></svg></span>
+        <div class="install-text">
+          <h2>Zet Hello You op je <span data-install-place>beginscherm</span></h2>
+          <p class="muted">Dan opent het als een gewone app, met één tik.</p>
+          <button type="button" class="pill-btn ink" data-install-open><span>Laat zien hoe</span></button>
+        </div>
+        <button type="button" class="icon-btn" data-install-dismiss aria-label="Niet meer tonen"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
 
       <article class="widget alc-widget" id="alc-card" aria-live="polite" hidden>
         <div class="feed-top">
@@ -405,6 +427,7 @@
       <div class="widget list-widget">
         <button type="button" class="row-btn setting" data-settings><span>Herinnering voeding</span><span class="val" id="samen-interval"></span></button>
         <button type="button" class="row-btn setting" data-settings><span>Je naam</span><span class="val" id="samen-myname"></span></button>
+        <button type="button" class="row-btn setting" id="install-row"><span>Op je <span data-install-place>beginscherm</span> zetten</span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button type="button" class="row-btn setting" id="settings-btn"><span>Alle instellingen</span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
       </div>
       <p class="muted center">Weergave volgt automatisch licht of donker van je telefoon.</p>
@@ -750,6 +773,24 @@
     </form>
   </dialog>
 
+  <!-- How to put the app on the home screen (js/install.js) -->
+  <dialog id="install-dialog" class="sheet install-sheet">
+    <form method="dialog">
+      <div class="quick-head">
+        <h2 tabindex="-1" autofocus>Op je <span data-install-place>beginscherm</span> zetten</h2>
+        <button value="cancel" class="close-btn" aria-label="Sluiten"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="seg" id="install-phone" role="group" aria-label="Soort telefoon">
+        <button type="button" data-phone="ios" aria-pressed="true">iPhone</button>
+        <button type="button" data-phone="android" aria-pressed="false">Android</button>
+      </div>
+      <p class="banner" id="install-other-app" hidden>Je bekijkt dit nu binnen een andere app. Open de pagina eerst in Safari of Chrome, want hier kan het niet.</p>
+      <button type="button" class="btn-ink" id="install-now" hidden>Nu installeren</button>
+      <ol class="install-steps" id="install-steps"></ol>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/install.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

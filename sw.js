@@ -1,9 +1,9 @@
 // App-shell cache so the app opens instantly and works offline (local mode).
 // Bump VERSION when shipping changes to force an update.
-const VERSION = 'babylog-v41';
+const VERSION = 'babylog-v42';
 const SHELL = [
   './', 'index.html', 'privacy.html', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/pickers.js', 'js/store.js', 'js/space.js', 'js/cloud.js', 'js/config.js', 'js/growth.js', 'js/units.js', 'js/poop.js', 'js/cry.js', 'js/temp.js',
+  'js/app.js', 'js/pickers.js', 'js/store.js', 'js/space.js', 'js/cloud.js', 'js/config.js', 'js/growth.js', 'js/units.js', 'js/poop.js', 'js/cry.js', 'js/temp.js', 'js/install.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon-maskable-512.png',
   'fonts/plus-jakarta-sans-latin.woff2', 'fonts/plus-jakarta-sans-latin-ext.woff2',
 ];

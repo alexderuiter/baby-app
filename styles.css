@@ -1078,3 +1078,26 @@ main { padding-bottom: 28px; }
 /* With the Superluier button there is no room for one row: the buttons move under the message. */
 .toast:has(.toast-edit:not([hidden])):has(.toast-super:not([hidden])) { flex-wrap: wrap; justify-content: space-between; padding: 10px 10px 8px 16px; }
 .toast:has(.toast-super:not([hidden])) .toast-edit { flex-basis: 100%; }
+
+/* ---------- putting the app on the home screen (js/install.js) ---------- */
+.install-card { display: flex; align-items: flex-start; gap: 12px; }
+.install-card[hidden] { display: none; }
+.install-card .chip-ic { flex: none; }
+.install-text { flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; }
+.install-text h2 { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.3; }
+.install-text .pill-btn { margin-top: 8px; min-height: 44px; padding-inline: 18px; }
+.install-card .icon-btn { flex: none; margin: -8px -8px 0 0; }
+.install-card .icon-btn .i { width: 18px; height: 18px; }
+/* on the sign-in screen only next to the email form, not while entering the code or joining */
+.gate:not(:has(#gate-signin:not([hidden]))) .install-card { display: none; }
+#install-now[hidden] { display: none; }
+.install-steps { list-style: none; counter-reset: step; margin: 0; padding: 0 0 8px; display: grid; gap: 16px; }
+.install-steps li { counter-increment: step; display: flex; gap: 12px; line-height: 1.45; }
+.install-steps li::before {
+  content: counter(step); flex: none; display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; background: var(--ink); color: var(--on-ink); font-weight: 700; font-size: .85rem;
+}
+.install-steps li > span { flex: 1; min-width: 0; padding-top: 2px; }
+.install-steps small { display: block; margin-top: 2px; color: var(--muted); font-size: .85rem; }
+.install-steps .i { width: 18px; height: 18px; vertical-align: -4px; }
+.install-steps .i.upright { transform: rotate(90deg); }
