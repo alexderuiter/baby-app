@@ -2035,13 +2035,16 @@ $('#temp-last').addEventListener('click', ev => openTemp(ev.currentTarget.datase
 // Temperature taken while changing a diaper. It is stored as an ordinary reading with exactly the
 // diaper's time; that shared time is what ties the two together.
 const DIAPER_TEMP_ASK = 30 * MIN;   // offer it below the diaper buttons this long after a diaper
+const DIAPER_TEMP_RECENT = 7 * DAY;  // ...and only while temperatures are being taken these days
 const tempOf = d => entries.find(e => isTemp(e) && +new Date(e.occurred_at) === +new Date(d.occurred_at)) || null;
 
 function renderDiaperTemp(diaper) {
   const at = diaper ? +new Date(diaper.occurred_at) : 0;
   // Not when something was measured around or after this diaper already.
   const measured = entries.some(e => isTemp(e) && +new Date(e.occurred_at) >= at - 15 * MIN);
-  $('#diaper-temp').hidden = !diaper || measured || Date.now() - at >= DIAPER_TEMP_ASK;
+  const last = entries.find(isTemp);
+  const recent = Boolean(last) && Date.now() - new Date(last.occurred_at) < DIAPER_TEMP_RECENT;
+  $('#diaper-temp').hidden = !diaper || !recent || measured || Date.now() - at >= DIAPER_TEMP_ASK;
   $('#diaper-temp').dataset.at = diaper?.occurred_at || '';
 }
 $('#diaper-temp').addEventListener('click', ev => openTemp(null, ev.currentTarget.dataset.at));
