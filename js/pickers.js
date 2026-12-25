@@ -152,6 +152,8 @@ export class TimePicker {
     this.el.querySelector('.tp-steps').hidden = empty;
     const clear = this.el.querySelector('.tp-clear');
     if (clear) clear.hidden = empty || !this.nullable;
+    // Without a time (still busy) the hidden field must not be required: the browser then silently refuses to save.
+    this.timeEl.required = !empty;
     this.el.querySelector('.tp-rel').textContent = d ? relative(d) : '';
     if (empty) return;
     const t = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
