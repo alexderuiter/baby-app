@@ -67,12 +67,18 @@ Without Supabase settings the app keeps working as before, on this device only, 
 - **iPhone (Safari):** Share → Add to Home Screen
 - **Android (Chrome):** menu → Install app
 
+The app explains this itself: first-time visitors on a phone get a card with the steps, or an install button
+where the browser supports it (Android). It stays available under Samen. An iPhone home-screen app has its own
+storage, so people sign in there once more; that's why the card comes before signing in, but after joining for
+people who opened an invite link.
+
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `index.html`, `styles.css` | UI (light and dark mode) |
 | `js/app.js` | Rendering, buttons, sheets |
+| `js/install.js` | Card and steps for putting the app on the home screen |
 | `js/store.js` | Data access: local and Supabase backends behind one interface |
 | `js/cloud.js` | Sign-in, spaces, caregivers and invite links (Supabase) |
 | `js/space.js` | Random codes, local space id, safe localStorage |
