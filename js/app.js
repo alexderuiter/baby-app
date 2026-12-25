@@ -296,6 +296,17 @@ function runningBout(s) {
   const sec = (Date.now() - new Date(s.timer_started_at)) / 1000;
   return sec >= 5 ? [boutTag(s.timer_side, s.timer_started_at, sec)] : [];
 }
+// When a running feed really ended, if we can tell: breast only and the timer is stopped, so the
+// moment it last stopped (or the old end of a reopened feed that wasn't timed further).
+// Null when a timer still runs, a bottle was given, or nothing was timed: then "now" is the best guess.
+function lastPause(s, ml = s?.amount_ml) {
+  if (!s || ml || s.timer_side) return null;
+  const ends = boutsOf(s).map(b => +new Date(b.at) + b.sec * 1000);
+  const reopened = reopenInfo(s);
+  if (reopened) ends.push(+new Date(reopened.ended_at));
+  const end = Math.max(...ends);
+  return end >= +new Date(s.occurred_at) && end <= Date.now() ? new Date(end).toISOString() : null;
+}
 // The feed that can still be continued: the latest feed, a finished session, nothing running.
 function resumable() {
   const f = lastFeed();
@@ -1450,7 +1461,14 @@ function syncSessionSheet() {
     if (end < start) parts.push('Einde ligt voor het begin.');
     else parts.push(`Duur: ${duration(end - start).replace('zojuist', '0 min')}`);
   }
+  if (sheet?.pausedAt && !endPicker.touched) parts.push('· Einde staat op het moment dat je stopte.');
   $('#s-duration').textContent = parts.join(' ');
+}
+
+// Finishing: suggest the last pause for a breast-only feed, else now.
+function suggestEnd(ml) {
+  sheet.pausedAt = lastPause(sheet.original, ml);
+  endPicker.set(sheet.pausedAt ?? new Date().toISOString());
 }
 
 const FINE_POINTER = matchMedia('(pointer: fine)').matches;
@@ -1473,11 +1491,11 @@ function openSession(id, mode, focus) {
   $('#s-resume').hidden = !(mode === 'edit' && s && resumable()?.id === s.id);
 
   const startIso = s?.occurred_at ?? new Date(Date.now() - 20 * MIN).toISOString();
-  const endIso = mode === 'finish' ? now : mode === 'new' ? now : s?.ended_at;
   // Only a running session may be saved without an end time.
   endPicker.nullable = mode === 'edit' && !s?.ended_at;
   startPicker.set(startIso);
-  endPicker.set(endIso);
+  if (mode === 'finish') suggestEnd(s?.amount_ml);
+  else endPicker.set(mode === 'new' ? now : s?.ended_at);
   const l = s ? minutes(sideSeconds(s, 'left')) : '';
   const r = s ? minutes(sideSeconds(s, 'right')) : '';
   $('#s-left').value = $('#s-left').defaultValue = l || '';
@@ -1497,6 +1515,11 @@ function openSession(id, mode, focus) {
 
 $('#session-form').addEventListener('input', syncSessionSheet);
 endPicker.onChange = syncSessionSheet;
+// A bottle added (or removed) while finishing changes the suggested end, until you set the end yourself.
+sheetMl.onChange = ml => {
+  if (sheet?.mode === 'finish' && !endPicker.touched) suggestEnd(ml);
+  syncSessionSheet();
+};
 // Entering a feed afterwards: the end moves along with the start until you set the end yourself.
 startPicker.onChange = () => {
   if (sheet?.mode === 'new' && !endPicker.touched && startPicker.date) {
