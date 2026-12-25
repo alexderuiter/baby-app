@@ -56,6 +56,7 @@
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
     <symbol id="i-phone-plus" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 12h6"/><path d="M12 9v6"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
     <!-- App logo: "h" with teat cutout -->
     <symbol id="logo" viewBox="0 0 120 120"><path fill="currentColor" fill-rule="evenodd" transform="translate(11.47 1.97) scale(0.3014)" d="M 21,71 A 51,51 0 0 1 72,20 H 77 A 51,51 0 0 1 128,71 V 120 C 146,109 164,102 191,102 C 252,102 301,145 301,209 V 320 A 45,45 0 0 1 256,365 H 255 A 45,45 0 0 1 210,320 V 283 A 33,33 0 0 0 177,250 H 141 A 33,33 0 0 0 108,283 V 321.5 A 43.5,43.5 0 0 1 64.5,365 A 43.5,43.5 0 0 1 21,321.5 Z M 159,166 C 170,166 178,175 178,186 V 192 C 178,200 182,203 190,207 C 199,211.5 203,218 203,226 C 203,234 198,238 190,238 H 128 C 120,238 115,234 115,226 C 115,218 119,211.5 128,207 C 136,203 140,200 140,192 V 186 C 140,175 148,166 159,166 Z"/></symbol>
@@ -217,7 +218,7 @@
         </div>
       </div>
 
-      <article class="widget diaper-widget status-card diaper">
+      <article class="widget diaper-widget status-card diaper" data-block="diaper">
         <div class="diaper-info">
           <h2 class="w-label"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span>Luier</h2>
           <p class="ago" id="last-diaper-ago">–</p>
@@ -289,31 +290,38 @@
       <article class="widget temp-widget" id="temp-card" hidden>
         <div class="temp-head">
           <h2 class="w-label"><span class="chip-ic temp"><svg class="i" aria-hidden="true"><use href="#i-thermometer"/></svg></span>Temperatuur</h2>
-          <button type="button" class="pill-btn" id="temp-again"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Opnieuw meten</button>
+          <button type="button" class="pill-btn" id="temp-again"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span id="temp-again-text">Opnieuw meten</span></button>
         </div>
         <button type="button" class="temp-last" id="temp-last">
           <b id="temp-now"></b>
           <span id="temp-when"></span>
         </button>
+        <p class="temp-none muted" id="temp-none" hidden>Geen recente meting</p>
         <p class="temp-alert" id="temp-alert" hidden></p>
       </article>
 
       <div class="widget-grid">
-        <article class="widget vit-widget">
+        <article class="widget vit-widget" data-block="vitamin">
           <h2 class="w-label"><span class="chip-ic vit"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg></span>Vitamines</h2>
           <div class="vit-row" id="vit-today"></div>
         </article>
-        <article class="widget vit-widget wash-widget">
+        <article class="widget vit-widget wash-widget" data-block="wash">
           <h2 class="w-label"><span class="chip-ic wash"><svg class="i" aria-hidden="true"><use href="#i-bath"/></svg></span>Wassen</h2>
           <p class="detail" id="wash-last"></p>
           <div class="vit-row" id="wash-today"></div>
         </article>
-        <button type="button" class="widget today-widget" id="today-widget" data-goto="logboek">
+        <button type="button" class="widget today-widget" id="today-widget" data-goto="logboek" data-block="today">
           <span class="w-label">Vandaag</span>
           <span class="today-nums" id="today-nums"></span>
           <svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg>
         </button>
       </div>
+
+      <div class="widget home-empty" id="home-empty" hidden>
+        <p>Je homescherm is leeg. Loggen kan altijd met de plusknop.</p>
+        <button type="button" class="pill-btn" id="home-empty-btn">Blokken kiezen</button>
+      </div>
+      <button type="button" class="link-btn subtle home-edit" id="home-edit"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg>Homescherm aanpassen</button>
     </section>
 
     <!-- Tab: Logboek -->
@@ -447,6 +455,7 @@
         <button type="button" class="row-btn" id="samen-invite"><span class="plus-dot" aria-hidden="true">+</span><span id="samen-invite-text">Iemand uitnodigen</span></button>
       </div>
       <div class="widget list-widget">
+        <button type="button" class="row-btn setting" id="home-setting"><span>Homescherm</span><span class="val" id="samen-home"></span></button>
         <button type="button" class="row-btn setting" data-settings><span>Herinnering voeding</span><span class="val" id="samen-interval"></span></button>
         <button type="button" class="row-btn setting" data-settings><span>Je naam</span><span class="val" id="samen-myname"></span></button>
         <button type="button" class="row-btn setting" id="install-row"><span>Op je <span data-install-place>beginscherm</span> zetten</span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
@@ -476,6 +485,8 @@
       <div class="quick-grid">
         <button type="button" class="quick-tile" data-quick="past"><span class="chip-ic feed"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg></span><b>Eerdere voeding</b></button>
         <button type="button" class="quick-tile" data-quick="diaper"><span class="chip-ic diaper"><svg class="i" aria-hidden="true"><use href="#i-droplet"/></svg></span><b>Luier</b></button>
+        <button type="button" class="quick-tile" data-quick="vitamin"><span class="chip-ic vit"><svg class="i" aria-hidden="true"><use href="#i-pipette"/></svg></span><b>Vitamines</b></button>
+        <button type="button" class="quick-tile" data-quick="wash"><span class="chip-ic wash"><svg class="i" aria-hidden="true"><use href="#i-bath"/></svg></span><b>Wassen</b></button>
         <button type="button" class="quick-tile" data-quick="weight"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-weight"/></svg></span><b>Gewicht</b></button>
         <button type="button" class="quick-tile" data-quick="length"><span class="chip-ic weight"><svg class="i" aria-hidden="true"><use href="#i-ruler"/></svg></span><b>Lengte</b></button>
         <button type="button" class="quick-tile wide" data-quick="sleep"><span class="chip-ic sleep"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></span><span><b id="quick-sleep-title">Slaapje</b><small id="quick-sleep-sub">Van wanneer tot wanneer</small></span></button>
@@ -492,6 +503,8 @@
           <button type="button" class="big-btn alc" data-qalc="spirits"><svg class="i" aria-hidden="true"><use href="#i-martini"/></svg><span>Sterk</span></button>
         </div>
       </div>
+      <div class="vit-row" id="quick-vit" hidden></div>
+      <div class="vit-row" id="quick-wash" hidden></div>
       <div class="quick-diaper" id="quick-diaper" hidden>
         <button type="button" class="big-btn diaper" data-qdiaper="wet">Nat</button>
         <button type="button" class="big-btn diaper" data-qdiaper="dirty">Poep</button>
@@ -756,6 +769,19 @@
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="secondary">Annuleren</button>
         <button value="save" class="primary">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Which blocks are on Vandaag -->
+  <dialog id="home-dialog" class="sheet">
+    <form method="dialog" id="home-form">
+      <h2 id="home-title" tabindex="-1" autofocus>Homescherm</h2>
+      <p class="muted home-intro">Kies wat er op Vandaag staat. Wat je uitzet, kun je nog steeds loggen met de plusknop. <span id="home-who"></span></p>
+      <div class="home-list" id="home-list"></div>
+      <div class="sheet-actions">
+        <span class="spacer"></span>
+        <button value="save" class="primary">Klaar</button>
       </div>
     </form>
   </dialog>

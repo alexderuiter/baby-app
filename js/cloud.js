@@ -138,14 +138,18 @@ export async function mySpaces(userId) {
     .select(`space_id, display_name, role, joined_at, spaces(${cols})`)
     .eq('user_id', userId)
     .order('joined_at');
-  let res = await query('name, birth_date, birth_time, sex');
-  // Database not yet updated with migration 010 (no sex column) or 004 (no birth columns): carry on without them.
-  if (res.error && /sex/.test(res.error.message)) res = await query('name, birth_date, birth_time');
-  if (res.error && /birth_/.test(res.error.message)) res = await query('name');
+  // Newest first: while the database misses a migration (014 home, 010 sex, 004 birth), carry on without those columns.
+  let optional = ['home', 'sex', 'birth_date, birth_time'];
+  let res = await query(['name', ...optional].join(', '));
+  while (res.error && optional.length && /home|sex|birth_/.test(res.error.message)) {
+    const missing = res.error.message.match(/home|sex|birth_/)[0];
+    optional = optional.filter(c => !c.startsWith(missing));
+    res = await query(['name', ...optional].join(', '));
+  }
   return check(res).map(r => ({
     id: r.space_id, name: r.spaces?.name ?? '', myName: r.display_name, role: r.role,
     birthDate: r.spaces?.birth_date ?? null, birthTime: r.spaces?.birth_time?.slice(0, 5) ?? null,
-    sex: r.spaces?.sex ?? null,
+    sex: r.spaces?.sex ?? null, home: r.spaces?.home ?? {},
   }));
 }
 
@@ -171,6 +175,19 @@ export async function setSex(spaceId, sex) {
       ? 'De database moet nog even bijgewerkt worden (migratie 010_sex.sql).'
       : error.message);
   }
+}
+
+// Which blocks are on Vandaag: { key: true|false } for the changed ones. Any caregiver may set it.
+// Returns all stored choices, including another caregiver's.
+export async function setHome(spaceId, choices) {
+  const db = await getClient();
+  const { data, error } = await db.rpc('set_home', { space: spaceId, choices });
+  if (error) {
+    throw new Error(/set_home|schema cache/i.test(error.message)
+      ? 'De database moet nog even bijgewerkt worden (migratie 014_home.sql).'
+      : error.message);
+  }
+  return data;
 }
 
 export async function createSpace(babyName, myName) {
