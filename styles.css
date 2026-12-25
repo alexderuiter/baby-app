@@ -954,6 +954,27 @@ main { padding-bottom: 28px; }
 .poo-advice small { display: block; margin-top: 6px; color: var(--muted); font-size: .78rem; font-weight: 400; }
 .poo-advice a { color: inherit; }
 
+/* ---------- slaap ---------- */
+:root { --sleep: #45557E; --sleep-soft: #E3E8F3; }
+@media (prefers-color-scheme: dark) { :root { --sleep: #A9B9E0; --sleep-soft: #1F2637; } }
+.chip-ic.sleep { background: var(--sleep-soft); color: var(--sleep); }
+.sleep-widget { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.sleep-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sleep-widget .ago { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+.sleep-widget .detail { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+.sleep-widget.running { box-shadow: inset 0 0 0 2px var(--sleep); }
+.sleep-widget.running .ago { color: var(--sleep); }
+.cry-starts.sleep-starts button { background: var(--sleep-soft); color: var(--sleep); }
+.cry-starts.sleep-starts button:first-child { background: var(--sleep); color: var(--surface); }
+.cry-starts.sleep-starts button:disabled { opacity: .35; }
+.entry.sleep .dot { background: var(--sleep-soft); color: var(--sleep); }
+/* Sleep is a band behind the feeds and diapers; the empty parts are the time awake. */
+.day-bar .blk.sleep { top: 0; bottom: 0; background: var(--sleep); opacity: .3; border-radius: 4px; }
+.sleep-stat { display: flex; gap: 8px; align-items: center; background: var(--sleep-soft); }
+.sleep-stat > .i { width: 16px; height: 16px; color: var(--sleep); flex: none; }
+.sleep-stat b { color: var(--sleep) !important; }
+#sl-duration.error { color: var(--danger); }
+
 /* ---------- huilbuien (heavy crying spells) ---------- */
 :root { --cry: #6B5BA8; --cry-soft: #ECE8F8; }
 @media (prefers-color-scheme: dark) { :root { --cry: #BDB1F0; --cry-soft: #25213A; } }
@@ -1078,24 +1099,3 @@ main { padding-bottom: 28px; }
 /* With the Superluier button there is no room for one row: the buttons move under the message. */
 .toast:has(.toast-edit:not([hidden])):has(.toast-super:not([hidden])) { flex-wrap: wrap; justify-content: space-between; padding: 10px 10px 8px 16px; }
 .toast:has(.toast-super:not([hidden])) .toast-edit { flex-basis: 100%; }
-
-/* ---------- slaap ---------- */
-:root { --sleep: #45557E; --sleep-soft: #E3E8F3; }
-@media (prefers-color-scheme: dark) { :root { --sleep: #A9B9E0; --sleep-soft: #1F2637; } }
-.chip-ic.sleep { background: var(--sleep-soft); color: var(--sleep); }
-.sleep-widget { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.sleep-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sleep-widget .ago { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
-.sleep-widget .detail { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
-.sleep-widget.running { box-shadow: inset 0 0 0 2px var(--sleep); }
-.sleep-widget.running .ago { color: var(--sleep); }
-.sleep-starts button { background: var(--sleep-soft); color: var(--sleep); }
-.sleep-starts button:first-child { background: var(--sleep); color: var(--surface); }
-.sleep-starts button:disabled { opacity: .35; }
-.entry.sleep .dot { background: var(--sleep-soft); color: var(--sleep); }
-/* Sleep is a band behind the feeds and diapers; the empty parts are the time awake. */
-.day-bar .blk.sleep { top: 0; bottom: 0; background: var(--sleep); opacity: .3; border-radius: 4px; }
-.sleep-stat { display: flex; gap: 8px; align-items: center; background: var(--sleep-soft); }
-.sleep-stat > .i { width: 16px; height: 16px; color: var(--sleep); flex: none; }
-.sleep-stat b { color: var(--sleep) !important; }
-#sl-duration.error { color: var(--danger); }
