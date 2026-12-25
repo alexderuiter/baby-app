@@ -15,7 +15,7 @@ const device = isIPad || /iPhone|iPod/.test(ua) ? 'ios' : /Android/.test(ua) ? '
 const isIosSafari = device === 'ios' && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\//.test(ua);
 // Pages opened inside Instagram, Facebook etc. can't be put on the home screen.
 const inOtherApp = device !== 'other' && /FBAN|FBAV|Instagram|; wv\)/.test(ua);
-// Safari 26 moved Share behind a "..." button. The iOS version in the user agent is frozen, Version/ is not.
+// Safari 26 moved Share behind a "..." button, Safari 27 behind a three-lines button on the other side. The iOS version in the user agent is frozen, Version/ is not.
 const safariVersion = Number(ua.match(/Version\/(\d+)/)?.[1]) || 0;
 
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -23,37 +23,125 @@ const installed = () => matchMedia('(display-mode: standalone)').matches || navi
 let installPrompt = null; // the browser's own install question, when it offers one
 let justInstalled = false;
 
+// ---------- the steps ----------
+// Each step is { text, small, shot }. A shot is a small drawing of that bit of the phone screen, with a ring
+// around the thing to tap. Drawn in HTML instead of real screenshots: sharp, follows dark mode, and quick to
+// change when a new iOS or Android version moves a button.
+const SITE = location.hostname;
+const mark = (html, on = true) => `<span class="${on ? 'shot-tap' : ''}">${html}</span>`;
+const lines = '<i class="shot-lines"></i>';
+const shot = (edge, html) => `<div class="shot ${edge}" aria-hidden="true">${html}</div>`;
+const menu = (items, tap) => `<div class="shot-menu">${items
+  .map(([name, label]) => `<div class="shot-item ${label === tap ? 'shot-tap' : ''}">${icon(name)}<span>${label}</span></div>`).join('')}</div>`;
+const homeScreen = () => shot('top', `<div class="shot-home"><i></i><i></i><i></i>
+  <span class="shot-app"><img src="icons/apple-touch-icon.png" alt="" class="shot-tap"><small>Hello You</small></span><i></i><i></i><i></i><i></i></div>`);
+const address = (before = '', after = '') => `<span class="shot-address">${before}<span>${SITE}</span>${after}</span>`;
+
+// Safari's bar with a Share button in the row under the address (the "Onder" and "Boven" layouts, and before iOS 26).
+const shareBar = () => shot('bottom', `<div class="shot-row spread">${icon('chevron-left')}${icon('chevron-right')}${mark(icon('share'))}${icon('bookmark')}${icon('tabs')}</div>`);
+
 function iosSteps() {
+  const chrome = /CriOS/.test(ua);
   const other = device === 'ios' && !isIosSafari;
   const old = isIosSafari && safariVersion > 0 && safariVersion < 26;
-  let share;
-  if (other) share = `Tik op de deelknop ${icon('share')}. Die zit in of naast de adresbalk, of in het menu.`;
-  else if (device === 'ios' && isIPad) share = `Tik bovenin op de deelknop ${icon('share')}.`;
-  else if (old) share = `Tik op de deelknop ${icon('share')} in de balk van Safari.`;
-  else share = `Tik naast de adresbalk op ${icon('more')} en dan op <b>Deel</b> ${icon('share')}.<small>Zie je ${icon('share')} meteen staan? Tik daar dan op.</small>`;
-  return [
-    ...(device === 'ios' ? [] : ['Open Hello You op de iPhone in <b>Safari</b>.']),
-    share,
-    'Scrol omlaag en tik op <b>Zet op beginscherm</b>.<small>Staat het er niet bij? Tik helemaal onderaan op Wijzig taken en voeg het toe.</small>',
-    old || other ? 'Tik op <b>Voeg toe</b>.' : 'Laat <b>Open als webapp</b> aan staan en tik op <b>Voeg toe</b>.',
-    'Open Hello You voortaan vanaf je beginscherm.<small>Log daar één keer in met je e-mailadres, ook als je dat in de browser al had gedaan.</small>',
-  ];
+  const more = !old && !other && !isIPad; // Safari 26 and later: Share sits in a menu, unless the bar shows it
+  const steps = [];
+  if (device !== 'ios') steps.push({ text: 'Open Hello You op de iPhone in <b>Safari</b>.' });
+
+  if (more) {
+    const v26 = safariVersion === 26 && isIosSafari;
+    steps.push({
+      text: v26 ? `Tik rechts van de adresbalk op ${icon('more')}.` : `Tik links in de adresbalk op ${icon('menu')}.`,
+      small: `Staat ${icon('share')} al onderin je scherm? Tik daarop en sla de volgende stap over. Zie je geen knoppen? Tik eerst op het adres.${device === 'ios' ? '' : ` Op iOS 26 is het ${icon('more')}, rechts van de adresbalk.`}`,
+      shot: shot('bottom', `${lines}<div class="shot-row">${v26
+        ? `<span class="shot-round">${icon('chevron-left')}</span>${address()}${mark(`<span class="shot-round">${icon('more')}</span>`)}`
+        : `${address(mark(icon('menu')))}<span class="shot-round">${icon('tabs')}</span>`}</div>`),
+    }, {
+      text: `Tik op <b>Deel</b> ${icon('share')}.`,
+      shot: shot('', menu([['share', 'Deel'], ['bookmark', 'Voeg toe aan bladwijzers']], 'Deel')),
+    });
+  } else if (old) {
+    steps.push({ text: `Tik op de deelknop ${icon('share')} in de balk van Safari.`, shot: shareBar() });
+  } else if (other) {
+    steps.push({
+      text: chrome ? `Tik rechts in de adresbalk op ${icon('share')}.` : `Tik op de deelknop ${icon('share')}.`,
+      small: chrome ? '' : 'Die zit in of naast de adresbalk, of in het menu.',
+      shot: chrome ? shot('top', `<div class="shot-row">${address('', mark(icon('share')))}</div>${lines}`) : '',
+    });
+  } else {
+    steps.push({
+      text: `Tik bovenin op de deelknop ${icon('share')}.`,
+      small: `Zie je die niet? Tik op ${icon('menu')} of ${icon('more')} en dan op Deel.`,
+      shot: shot('top', `<div class="shot-row">${address()}${mark(`<span class="shot-round">${icon('share')}</span>`)}</div>${lines}`),
+    });
+  }
+
+  if (!old) {
+    const round = (name, label, tap = false) => `<span class="shot-action">${mark(`<span class="shot-round">${icon(name)}</span>`, tap)}<small>${label}</small></span>`;
+    steps.push({
+      text: `Tik op <b>Toon meer</b> ${icon('chevron-down')}.`,
+      small: 'Zie je Zet op beginscherm al staan? Sla deze stap dan over.',
+      shot: shot('', `<div class="shot-row spread">${round('copy', 'Kopieer')}${round('bookmark', 'Bladwijzer')}${round('chevron-down', 'Toon meer', true)}</div>`),
+    });
+  }
+  steps.push({
+    text: `${old ? 'Scrol omlaag en tik' : 'Tik'} op <b>Zet op beginscherm</b> ${icon('square-plus')}.`,
+    small: 'Staat het er niet bij? Tik helemaal onderaan op Wijzig taken en voeg het toe.',
+    shot: shot('', menu([['search', 'Zoek op pagina'], ['square-plus', 'Zet op beginscherm']], 'Zet op beginscherm')),
+  }, {
+    text: old || other ? 'Tik op <b>Voeg toe</b>.' : 'Laat <b>Open als webapp</b> aan staan en tik op <b>Voeg toe</b>.',
+    shot: shot('top', `<div class="shot-row between"><span></span><b>Zet op beginscherm</b>${mark('<b class="shot-pill">Voeg toe</b>')}</div>
+      <div class="shot-card"><img src="icons/apple-touch-icon.png" alt=""><span>Hello You</span></div>
+      ${old || other ? '' : '<div class="shot-card"><span>Open als webapp</span><i class="shot-switch"></i></div>'}`),
+  }, {
+    text: 'Open Hello You voortaan vanaf je beginscherm.',
+    small: 'Log daar één keer in met je e-mailadres, ook als je dat in de browser al had gedaan.',
+    shot: homeScreen(),
+  });
+  return steps;
 }
 
 function androidSteps() {
-  return [
-    ...(device === 'android' ? [] : ['Open Hello You op de Android-telefoon in <b>Chrome</b>.']),
-    `Tik naast de adresbalk op het menu ${icon('more', 'upright')}.`,
-    'Tik op <b>Toevoegen aan startscherm</b> of <b>Installeren en snelkoppeling maken</b>.<small>In andere browsers heet het soms net iets anders.</small>',
-    'Tik op <b>Installeren</b>.',
-    'Open Hello You voortaan vanaf je startscherm.',
-  ];
+  const samsung = /SamsungBrowser/.test(ua);
+  const dots = icon('more', 'upright');
+  const steps = [];
+  if (device !== 'android') steps.push({ text: 'Open Hello You op de Android-telefoon in <b>Chrome</b>.' });
+  if (samsung) {
+    steps.push({
+      text: `Tik rechtsonder op het menu ${icon('menu')}.`,
+      small: `Bij sommige versies zijn het drie puntjes ${dots}.`,
+      shot: shot('bottom', `${lines}<div class="shot-row spread">${icon('chevron-left')}${icon('chevron-right')}${icon('home')}${icon('tabs')}${mark(icon('menu'))}</div>`),
+    }, {
+      text: 'Tik op <b>Pagina toevoegen aan</b> en dan op <b>Startscherm</b>.',
+      shot: shot('', menu([['plus', 'Pagina toevoegen aan'], ['home', 'Startscherm']], 'Startscherm')),
+    }, { text: 'Tik op <b>Toevoegen</b>.' });
+  } else {
+    const install = 'Installeren en snelkoppeling maken';
+    steps.push({
+      text: `Tik rechtsboven op de drie puntjes ${dots}.`,
+      shot: shot('top', `<div class="shot-row">${address()}${icon('tabs')}${mark(dots)}</div>${lines}`),
+    }, {
+      text: `Tik op <b>${install}</b>.`,
+      small: 'Op sommige telefoons heet het App installeren of Toevoegen aan startscherm.',
+      shot: shot('', menu([['search', 'Zoeken op pagina'], ['phone-plus', install]], install)),
+    }, {
+      text: 'Tik op <b>Installeren</b>.',
+      shot: shot('', `<div class="shot-card"><img src="icons/icon-192.png" alt=""><span>Hello You</span>${mark('<b class="shot-pill">Installeren</b>')}</div>`),
+    });
+  }
+  steps.push({
+    text: 'Open Hello You voortaan vanaf je startscherm.',
+    small: 'Staat het er niet? Zoek het dan op tussen al je apps en sleep het naar je startscherm.',
+    shot: homeScreen(),
+  });
+  return steps;
 }
 
 function renderSheet(phone) {
   for (const b of $('#install-phone').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.phone === phone));
   $('#install-steps').innerHTML = (phone === 'android' ? androidSteps() : iosSteps())
-    .map(step => `<li><span>${step}</span></li>`).join('');
+    .map(({ text, small, shot: picture }) =>
+      `<li><div><span>${text}</span>${small ? `<small>${small}</small>` : ''}${picture || ''}</div></li>`).join('');
   $('#install-other-app').hidden = !inOtherApp;
   $('#install-now').hidden = !(installPrompt && phone === (device === 'ios' ? 'ios' : 'android'));
 }

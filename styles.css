@@ -1112,13 +1112,13 @@ main { padding-bottom: 28px; }
 /* on the sign-in screen only next to the email form, not while entering the code or joining */
 .gate:not(:has(#gate-signin:not([hidden]))) .install-card { display: none; }
 #install-now[hidden] { display: none; }
-.install-steps { list-style: none; counter-reset: step; margin: 0; padding: 0 0 8px; display: grid; gap: 16px; }
+.install-steps { list-style: none; counter-reset: step; margin: 0; padding: 0 0 8px; display: grid; gap: 22px; }
 .install-steps li { counter-increment: step; display: flex; gap: 12px; line-height: 1.45; }
 .install-steps li::before {
   content: counter(step); flex: none; display: grid; place-items: center; width: 28px; height: 28px;
   border-radius: 50%; background: var(--ink); color: var(--on-ink); font-weight: 700; font-size: .85rem;
 }
-.install-steps li > span { flex: 1; min-width: 0; padding-top: 2px; }
+.install-steps li > div { flex: 1; min-width: 0; padding-top: 2px; }
 .install-steps small { display: block; margin-top: 2px; color: var(--muted); font-size: .85rem; }
 .install-steps .i { width: 18px; height: 18px; vertical-align: -4px; }
 .install-steps .i.upright { transform: rotate(90deg); }
@@ -1175,3 +1175,38 @@ main { padding-bottom: 28px; }
 .news-item b { display: block; line-height: 1.3; }
 .news-item p { margin: 3px 0 0; color: var(--muted); font-size: .9rem; }
 .news-item .pill-btn { margin-top: 10px; min-height: 44px; }
+
+/* the drawn bits of phone screen in those steps; .shot-tap is the ring around what to tap */
+.shot { margin-top: 10px; max-width: 320px; padding: 14px; display: grid; gap: 10px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg); font-size: .8rem; line-height: 1.25; overflow: hidden; }
+.shot.top { border-bottom: 0; border-radius: 26px 26px 0 0; }
+.shot.bottom { border-top: 0; border-radius: 0 0 26px 26px; }
+.shot .i { flex: none; vertical-align: middle; }
+.shot-tap { box-shadow: 0 0 0 2.5px var(--feed), 0 0 0 7px color-mix(in srgb, var(--feed) 22%, transparent); border-radius: 12px; }
+.shot-row { display: flex; align-items: center; gap: 10px; }
+.shot-row.spread { justify-content: space-around; }
+.shot-row.between { justify-content: space-between; }
+.shot-row > .i, .shot-row > .shot-tap > .i { margin: 6px; }
+.shot-row > .shot-tap, .shot-address > .shot-tap, .shot-action > .shot-tap { display: grid; place-items: center; flex: none; }
+.shot-address > .shot-tap { width: 30px; height: 30px; border-radius: 50%; }
+.shot-tap:has(> .shot-round) { border-radius: 50%; }
+.shot-address { flex: 1; min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+.shot-address > span:not(.shot-tap) { line-height: 1.6; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.shot-round { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); }
+.shot-lines { display: block; height: 34px; border-radius: 8px; background: linear-gradient(var(--border) 0 0) 0 4px / 70% 8px no-repeat, linear-gradient(var(--border) 0 0) 0 22px / 45% 8px no-repeat; }
+.shot-menu { display: grid; padding: 6px; border-radius: 14px; background: var(--surface); }
+.shot-item { display: flex; align-items: center; gap: 12px; padding: 11px 10px; }
+.shot-item:not(.shot-tap) { color: var(--muted); }
+.shot-item.shot-tap { font-weight: 700; }
+.shot-action { display: grid; justify-items: center; gap: 8px; width: 76px; text-align: center; }
+.shot-pill { display: block; padding: 7px 12px; border-radius: 999px; background: var(--ink); color: var(--on-ink); }
+.shot-tap:has(> .shot-pill) { border-radius: 999px; }
+.shot-card { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 12px; background: var(--surface); }
+.shot-card > span:not(.shot-tap) { flex: 1; min-width: 0; }
+.shot-card img { width: 32px; height: 32px; border-radius: 8px; }
+.shot-switch { width: 42px; height: 25px; border-radius: 999px; background: radial-gradient(circle at 29.5px 50%, #fff 9.5px, transparent 10px) #34A853; }
+.shot-home { display: grid; grid-template-columns: repeat(4, 48px); justify-content: space-between; gap: 12px 0; padding: 6px 4px 0; }
+.shot-home > i { width: 48px; height: 48px; border-radius: 12px; background: var(--border); }
+.shot-app { display: grid; justify-items: center; }
+.shot-app img { display: block; width: 48px; height: 48px; }
+.shot-app small { white-space: nowrap; margin-top: 8px; font-size: .7rem; }
+.shot small { color: var(--text); }
